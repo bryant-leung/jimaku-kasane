@@ -7,6 +7,7 @@ import {
   alignPoints,
   computeSync,
   pickClock,
+  refineStep,
   type EnergyFrame,
   type SyncMode,
   type SyncResult,
@@ -129,7 +130,12 @@ async function run(streamId: string, tabId: number, cues: Cue[]): Promise<void> 
 const AUTO_FIRST_CHECK_S = 20; // seconds of playback heard before the first attempt
 const AUTO_FIRST_CHECK_WITH_PRIOR_S = 12;
 const AUTO_CHECK_EVERY_S = 5;
+/** Without a confirmed answer by now, say so (but keep listening). */
 const AUTO_GIVE_UP_S = 180;
+/** Once an offset is in place, re-check it on everything heard this often. */
+const REFINE_EVERY_S = 20;
+/** Audio kept for re-checks: enough to outweigh an opening song, light enough to re-align often. */
+const REFINE_SPAN_S = 300;
 const SILENT_AFTER_S = 15;
 const FRAME_S = VAD_FRAME / VAD_RATE;
 
@@ -149,6 +155,12 @@ interface AutoSession {
   peak: number;
   queue: Promise<void>;
   history: SyncResult[];
+  /** Speech offset in place (applied by this session or an earlier sync); set → refining. */
+  current?: number;
+  /** A re-check's different answer, waiting to be found again before it replaces `current`. */
+  pending: number | null;
+  /** Already told the user the first answer couldn't be confirmed. */
+  gaveUp: boolean;
 }
 const sessions = new Map<number, AutoSession>();
 
@@ -161,6 +173,30 @@ function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: s
     result,
     error,
   } satisfies AutoSyncMessage);
+}
+
+/** Sends an answer but keeps listening, to confirm or improve it on more audio. */
+function applyAuto(tabId: number, s: AutoSession, result: SyncResult): void {
+  const refined = s.current !== undefined;
+  if (result.offset !== null) s.current = result.offset;
+  void browser.runtime.sendMessage({
+    type: 'auto-sync-result',
+    tabId,
+    fileKey: s.fileKey,
+    result,
+    keep: true,
+    refined,
+  } satisfies AutoSyncMessage);
+}
+
+/** With an offset in place: re-align on everything heard so far (see `refineStep`). */
+function refine(tabId: number, s: AutoSession, current: number): void {
+  if (s.heard - s.lastCheck < REFINE_EVERY_S) return;
+  s.lastCheck = s.heard;
+  const result = alignPoints(s.points, s.cues, 'vad', current);
+  const step = refineStep(result, current, s.pending);
+  s.pending = step.pending;
+  if (step.apply !== null) applyAuto(tabId, s, { ...result, offset: step.apply });
 }
 
 function reportProgress(tabId: number, s: AutoSession): void {
@@ -188,9 +224,12 @@ async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; p
     s.points.push({ t: f.t, db: await vad.process(pcm) });
     s.heard += FRAME_S;
   }
+  const keep = Math.round(REFINE_SPAN_S / FRAME_S);
+  if (s.points.length > keep) s.points.splice(0, s.points.length - keep);
   if (sessions.get(tabId) !== s) return;
   const none = { offset: null, bestGuess: null, confidence: 0, speechSeconds: 0 };
   if (s.heard >= SILENT_AFTER_S && s.peak < 1e-3) return finishAuto(tabId, s, none, 'silent');
+  if (s.current !== undefined) return refine(tabId, s, s.current);
   // With the show's offset as a hint, a shorter stretch of audio is enough for a first check.
   const firstCheck = s.prior !== undefined ? AUTO_FIRST_CHECK_WITH_PRIOR_S : AUTO_FIRST_CHECK_S;
   if (s.heard < firstCheck || s.heard - s.lastCheck < AUTO_CHECK_EVERY_S) {
@@ -204,9 +243,15 @@ async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; p
   s.history.push(result);
   reportProgress(tabId, s);
   const settled = settledOffset(s.history, s.prior);
-  if (settled !== null) return finishAuto(tabId, s, { ...result, offset: settled });
-  // Unconfirmed: keep the current offset rather than apply a change heard only once.
-  if (s.heard >= AUTO_GIVE_UP_S) finishAuto(tabId, s, { ...result, offset: null });
+  if (settled !== null) {
+    s.lastCheck = s.heard;
+    return applyAuto(tabId, s, { ...result, offset: settled });
+  }
+  // Unconfirmed: keep the current offset rather than apply a change heard only once; say so once.
+  if (s.heard >= AUTO_GIVE_UP_S && !s.gaveUp) {
+    s.gaveUp = true;
+    applyAuto(tabId, s, { ...result, offset: null });
+  }
 }
 
 // --- Live transcription: speech segments → local Whisper server → lines ---
@@ -376,6 +421,9 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
       peak: 0,
       queue: Promise.resolve(),
       history: [],
+      current: msg.current,
+      pending: null,
+      gaveUp: false,
     });
   }
   if (msg?.type === 'auto-audio') {
