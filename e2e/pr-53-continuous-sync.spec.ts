@@ -2,7 +2,8 @@
  * Continuous auto-sync: once an offset is in place, auto-sync keeps re-checking it on everything
  * heard and replaces it only when a different answer is found twice in a row. A first answer
  * fooled by an opening song is corrected; a good offset survives a noisy stretch; a file synced
- * earlier is re-checked when it is opened again.
+ * earlier is re-checked when it is opened again; switching subtitles off and on doesn't stop it
+ * listening.
  *
  * Run: npm run test:e2e -- e2e/pr-53-continuous-sync.spec.ts
  */
@@ -135,5 +136,19 @@ test.describe('in the browser', () => {
     await page.bringToFront();
     await expect(popup.getByText(/^Auto-sync re-checked on more audio: offset \+3\.[0-4]s$/)).toBeVisible({ timeout: 120_000 });
     await expect(popup.getByLabel('Subtitle offset')).toHaveText(/^\+3\.[0-4]s$/);
+  });
+
+  test('switching subtitles off and on while auto-sync listens does not leave it deaf', async ({ context, extensionId }) => {
+    test.setTimeout(150_000);
+    const page = await context.newPage();
+    await page.goto(`${SITE}/talk-loop`);
+    const popup = await openPopup(context, extensionId, page);
+    await loadFile(popup, { name: 'early.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
+    await expect(popup.getByText(/^Auto-sync: (checking|listening)/)).toBeVisible({ timeout: 30_000 });
+    const box = popup.getByLabel('Show Japanese subtitles');
+    await box.uncheck();
+    await box.check();
+    await page.bringToFront();
+    await expect(popup.getByText(/^Auto-synced: offset \+3\.[0-4]s$/)).toBeVisible({ timeout: 120_000 });
   });
 });

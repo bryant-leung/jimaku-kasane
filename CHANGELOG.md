@@ -11,6 +11,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 ### Fixed
 - Setting the timing yourself ([ / ] / ±0.1s) stops auto-sync for that file, so its late answer can't overwrite yours; kept across restarts (#52, #53).
 - Reloading the page during auto-sync no longer leaves it listening to nothing; closing the tab ends it (#53).
+- Auto-sync no longer goes deaf when subtitles are switched off and on (or a file loads just after "no subtitles found" switched them off), or when the player starts muted (#53).
 
 ## 1.2.0 — 2026-11-14
 
