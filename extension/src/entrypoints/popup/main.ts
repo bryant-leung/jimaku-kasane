@@ -321,6 +321,9 @@ aheadBox.addEventListener('change', () => void browser.storage.local.set({ [PREP
 const siteRow = $<HTMLLabelElement>('#site-row');
 const siteOff = $<HTMLInputElement>('#site-off');
 enabledBox.addEventListener('change', () => void browser.storage.local.set({ [ENABLED_KEY]: enabledBox.checked }));
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[ENABLED_KEY]) enabledBox.checked = changes[ENABLED_KEY].newValue !== false;
+});
 
 async function setupSwitches(tabId: number): Promise<void> {
   const s = await browser.storage.local.get([ENABLED_KEY, DISABLED_SITES_KEY]);

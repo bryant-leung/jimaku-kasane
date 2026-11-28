@@ -5,7 +5,7 @@
  *
  * Run: npm run test:e2e -- e2e/pr-1-phase-0-scaffold.spec.ts
  */
-import { test, expect, SITE, PLAYER } from './fixtures/extension';
+import { test, expect, SITE, PLAYER, loadFile, openPopup } from './fixtures/extension';
 
 // P0-01
 test('extension service worker starts', async ({ extensionId }) => {
@@ -13,16 +13,18 @@ test('extension service worker starts', async ({ extensionId }) => {
 });
 
 // P0-02
-test('overlay mounts over a video in the top frame', async ({ context }) => {
+test('overlay mounts over a video in the top frame', async ({ context, extensionId }) => {
   const page = await context.newPage();
   await page.goto(`${SITE}/watch`);
+  await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
   await expect(page.getByRole('status', { name: 'Japanese subtitles' })).toHaveCount(1) /* attached; empty until subtitles load */;
 });
 
 // P0-03
-test('overlay mounts over a video inside a cross-origin iframe', async ({ context }) => {
+test('overlay mounts over a video inside a cross-origin iframe', async ({ context, extensionId }) => {
   const page = await context.newPage();
   await page.goto(`${SITE}/embed`);
+  await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
   const player = page.frameLocator(`iframe[src^="${PLAYER}"]`);
   await expect(player.getByRole('status', { name: 'Japanese subtitles' })).toHaveCount(1) /* attached; empty until subtitles load */;
 });
