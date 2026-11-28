@@ -360,6 +360,7 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
     const s = sessions.get(msg.tabId);
     if (s && s.fileKey === msg.fileKey) s.cues = [...s.cues, ...msg.cues].sort((a, b) => a.start - b.start);
   }
+  if (msg?.type === 'auto-sync-cancel') sessions.delete(msg.tabId);
   if (msg?.type === 'auto-sync-begin') {
     sessions.set(msg.tabId, {
       fileKey: msg.fileKey,

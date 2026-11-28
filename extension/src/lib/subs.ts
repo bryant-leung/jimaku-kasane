@@ -184,6 +184,7 @@ export interface AudioFrame {
 export type AutoSyncMessage =
   /** `prior`: the show's remembered offset, if any; narrows the search. */
   | { type: 'auto-sync-begin'; tabId: number; fileKey: string; cues: Cue[]; prior?: number }
+  | { type: 'auto-sync-cancel'; tabId: number }
   | { type: 'auto-listen-start'; tabId: number; fileKey: string }
   | { type: 'auto-listen-stop'; tabId: number }
   /**
