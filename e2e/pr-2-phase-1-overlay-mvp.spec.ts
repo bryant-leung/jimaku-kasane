@@ -112,9 +112,10 @@ test.describe('video detection', () => {
   });
 
   // P1-02
-  test('picks the largest video when several exist', async ({ context }) => {
+  test('picks the largest video when several exist', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`${SITE}/multi`);
+    await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
     await expect(overlayIn(page)).toHaveCount(1);
     await expect
       .poll(() =>
@@ -128,11 +129,12 @@ test.describe('video detection', () => {
   });
 
   // P1-03
-  test('removes overlay when the video is removed', async ({ context }) => {
+  test('removes overlay when the video is removed', async ({ context, extensionId }) => {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${SITE}/watch`);
+    await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
     await expect(overlayIn(page)).toHaveCount(1);
     await page.evaluate(() => document.querySelector('video')!.remove());
     await expect(overlayIn(page)).toHaveCount(0);
@@ -363,6 +365,7 @@ test.describe('on/off switches', () => {
 
     const other = await context.newPage();
     await other.goto(`${PLAYER}/player`); // a different site
+    await loadFile(await openPopup(context, extensionId, other), 'sample.srt');
     await expect(overlayIn(other)).toHaveCount(1);
   });
 });
