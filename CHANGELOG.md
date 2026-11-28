@@ -2,6 +2,17 @@
 
 Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for fixes, **minor** (1.1.0) for new features, **major** (2.0.0) when something you rely on changes in an incompatible way (e.g. the notebook's storage or the Anki note type).
 
+## Unreleased
+
+### Changed
+- Auto-sync keeps re-checking the timing for the whole episode on everything heard, and replaces it only when a different answer is found twice in a row; an answer fooled by the opening song is corrected once enough dialogue has played. The Sync button's answer is re-checked the same way, and so is a file synced earlier when you open it again (#53).
+- "Show Japanese subtitles" follows detection: unticked when no subtitle file is found, ticked when one loads (#51).
+
+### Fixed
+- Setting the timing yourself ([ / ] / ±0.1s) stops auto-sync for that file, so its late answer can't overwrite yours; kept across restarts (#52, #53).
+- Reloading the page during auto-sync no longer leaves it listening to nothing; closing the tab ends it (#53).
+- Auto-sync no longer goes deaf when subtitles are switched off and on (or a file loads just after "no subtitles found" switched them off), or when the player starts muted (#53).
+
 ## 1.2.0 — 2026-11-14
 
 Smarter words: a difficulty score from real-use frequency, show-aware picking, screenshots from the video itself, and finished lines only in live transcription.

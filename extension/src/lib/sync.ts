@@ -273,6 +273,26 @@ export function settledOffset(history: SyncResult[], prior?: number): number | n
   return again !== null && Math.abs(again - last.offset) <= AGREE_WITHIN_S + 1e-9 ? last.offset : null;
 }
 
+/** A re-check must move the offset at least this much to matter (smaller is measurement noise). */
+export const REFINE_MOVE_MIN_S = 0.3;
+
+/**
+ * One re-check of an offset already in place (`current`), on everything heard so far. A different
+ * answer is only applied when the next re-check finds it again (`pending` carries it between
+ * checks), so a stretch of music or chatter can't move a good offset, while a first answer that
+ * was fooled (e.g. by an opening song) is replaced once enough dialogue has played.
+ */
+export function refineStep(
+  result: SyncResult,
+  current: number,
+  pending: number | null,
+): { apply: number | null; pending: number | null } {
+  const found = result.offset;
+  if (found === null || Math.abs(found - current) < REFINE_MOVE_MIN_S) return { apply: null, pending: null };
+  if (pending !== null && Math.abs(pending - found) <= AGREE_WITHIN_S + 1e-9) return { apply: found, pending: null };
+  return { apply: null, pending: found };
+}
+
 /** Aligns measurements already in video time (e.g. captured in the video's own frame). */
 export function alignPoints(
   points: { t: number; db: number }[],

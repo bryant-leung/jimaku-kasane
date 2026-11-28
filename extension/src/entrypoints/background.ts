@@ -419,50 +419,80 @@ const syncStatus = (tabId: number, st: SyncStatus) => session.set({ [syncKey(tab
 const autoSessions = new Map<number, string>();
 const autoOffKey = (fileKey: string) => `autoOff:${fileKey}`;
 
-/** You synced or nudged this file yourself: stop auto-sync so its late answer can't overwrite yours. */
-async function cancelAutoSync(tabId: number): Promise<void> {
-  const fileKey = autoSessions.get(tabId);
-  if (fileKey === undefined) return;
-  autoSessions.delete(tabId);
-  await session.set({ [autoOffKey(fileKey)]: true });
+/** Stops the tab's auto-sync session (listening and re-checks). */
+async function stopAutoSession(tabId: number): Promise<void> {
+  if (!autoSessions.delete(tabId)) return;
   await browser.runtime.sendMessage({ type: 'auto-sync-cancel', tabId } satisfies AutoSyncMessage).catch(() => {});
   if (!(await compareOf(tabId))) {
     await browser.tabs.sendMessage(tabId, { type: 'auto-listen-stop', tabId } satisfies AutoSyncMessage).catch(() => {});
   }
 }
+
+/**
+ * You set this file's timing yourself ([ / ] / ±0.1s): auto-sync leaves it alone from now on, so a
+ * late or re-checked answer can't overwrite yours. Kept across restarts.
+ */
+async function cancelAutoSync(tabId: number): Promise<void> {
+  const fileKey = autoSessions.get(tabId);
+  if (fileKey === undefined) return;
+  await browser.storage.local.set({ [autoOffKey(fileKey)]: true });
+  await stopAutoSession(tabId);
+}
 /** Auto-sync results within this of the current offset leave it unchanged. */
 const ALREADY_MATCHES_S = 0.25;
 
-/** Listens while the user watches and fixes the offset without a click; once per subtitle file. */
-async function maybeAutoSync(tabId: number): Promise<void> {
+/**
+ * Listens while the user watches: fixes the offset without a click, then keeps re-checking it for
+ * the rest of the episode. `current`: a speech offset just found by the Sync button.
+ */
+async function maybeAutoSync(tabId: number, current?: number): Promise<void> {
   const state = (await session.get(tabKey(tabId)))[tabKey(tabId)] as SubsState | undefined;
   // Live transcription of your own tab is timed from that audio: nothing to sync. Lines prepared by
   // the background copy can be offset (it may play another source of the episode), so sync those.
-  if (!state || autoSessions.get(tabId) === state.fileKey) return;
-  if ((await session.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)]) return; // you synced it yourself
+  if (!state) return;
+  if (autoSessions.get(tabId) === state.fileKey) {
+    // Already running (e.g. the page reloaded): make sure the page is sending audio again.
+    await browser.tabs
+      .sendMessage(tabId, { type: 'auto-listen-start', tabId, fileKey: state.fileKey } satisfies AutoSyncMessage)
+      .catch(() => {});
+    return;
+  }
+  if ((await browser.storage.local.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)]) return; // you set it yourself
   if (state.pageTrack) return; // official track for this very stream: already in time
   if (state.live && !(await prepForViewer(tabId))) return;
   if (state.live && state.cues.length < PREPARED_LINES_BEFORE_SYNC) return;
-  if ((await browser.storage.local.get(syncedKey(state.fileKey)))[syncedKey(state.fileKey)] !== undefined) return;
   await ensureOffscreen();
   autoSessions.set(tabId, state.fileKey);
   const showKey = state.anilistId !== undefined ? showOffsetKey(state.anilistId) : undefined;
-  const stored = await browser.storage.local.get([...(showKey ? [showKey] : []), SYNC_BIAS_KEY, BIAS_LOG_KEY]);
+  const key = offsetKey(state.fileKey);
+  const stored = await browser.storage.local.get([
+    ...(showKey ? [showKey] : []),
+    SYNC_BIAS_KEY,
+    BIAS_LOG_KEY,
+    syncedKey(state.fileKey),
+    key,
+  ]);
   const bias = biasFor(stored[BIAS_LOG_KEY] as BiasLog | undefined, state.anilistId, stored[SYNC_BIAS_KEY] as number | undefined);
   const shown = showKey ? (stored[showKey] as number | undefined) : undefined;
   // The show's remembered offset includes your adjustment; the search needs the raw speech offset.
   const prior = shown === undefined ? undefined : shown - bias;
+  // Synced before (e.g. a reload): re-check the offset in place rather than search from scratch.
+  const synced = stored[syncedKey(state.fileKey)] !== undefined;
+  const inPlace = current ?? (synced ? ((stored[key] as number | undefined) ?? 0) - bias : undefined);
   await browser.runtime.sendMessage({
     type: 'auto-sync-begin',
     tabId,
     fileKey: state.fileKey,
     cues: state.cues,
     prior,
+    current: inPlace,
   } satisfies AutoSyncMessage);
   await browser.tabs
     .sendMessage(tabId, { type: 'auto-listen-start', tabId, fileKey: state.fileKey } satisfies AutoSyncMessage)
     .catch(() => {});
-  await syncStatus(tabId, { state: 'listening', message: 'Auto-sync: checking the timing while you watch…', auto: true });
+  if (inPlace === undefined) {
+    await syncStatus(tabId, { state: 'listening', message: 'Auto-sync: checking the timing while you watch…', auto: true });
+  }
 }
 
 // --- Dictionary (built by scripts/build-dict.mjs): gzipped JSON buckets, loaded as needed ---
@@ -721,8 +751,8 @@ function addCompareLines(tabId: number, fileKey: string, cues: (Cue & { raw?: st
 
 async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-result' }>): Promise<void> {
   if (autoSessions.get(msg.tabId) !== msg.fileKey) return; // cancelled or replaced meanwhile
-  autoSessions.delete(msg.tabId);
-  if (!(await compareOf(msg.tabId))) {
+  if (!msg.keep) autoSessions.delete(msg.tabId);
+  if (!msg.keep && !(await compareOf(msg.tabId))) {
     // (Compare mode keeps listening to the same audio.)
     await browser.tabs.sendMessage(msg.tabId, { type: 'auto-listen-stop', tabId: msg.tabId } satisfies AutoSyncMessage).catch(() => {});
   }
@@ -750,16 +780,18 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     const yours = bias ? ` (includes your ${formatOffset(bias)} adjustment)` : '';
     // A change from the show's last episode is worth knowing about: [ and ] undo it.
     const was = before !== undefined && Math.abs(before - offset) >= 0.05 ? `; last episode ${formatOffset(before)}` : '';
-    const message = matches
-      ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
-      : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
+    const message = msg.refined
+      ? `Auto-sync re-checked on more audio: offset ${formatOffset(offset)}${yours}`
+      : matches
+        ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
+        : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
     await syncStatus(msg.tabId, { state: 'done', message });
     return;
   }
   const why = msg.error === 'silent' ? ' (no sound from the video; try the Auto-sync button)' : '';
   await syncStatus(msg.tabId, {
     state: 'failed',
-    message: `Auto-sync couldn't confirm the timing${why}; keeping ${formatOffset(current)}. Use [ and ] if it's off.`,
+    message: `Auto-sync couldn't confirm the timing${why}; keeping ${formatOffset(current)}. Use [ and ] if it's off.${msg.keep ? ' Still listening.' : ''}`,
   });
 }
 
@@ -769,9 +801,11 @@ async function finishSync(msg: Extract<SyncMessage, { type: 'sync-result' }>): P
   const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
   const { offset, speechSeconds, bestGuess, confidence } = msg.result;
   if (state && offset !== null) {
-    await browser.storage.local.set(offsetWrites(state, offset));
+    // synced:<file> marks this as a sync (not your own nudge), so auto-sync goes on re-checking it.
+    await browser.storage.local.set({ ...offsetWrites(state, offset), [syncedKey(state.fileKey)]: offset });
     const how = msg.mode === 'energy' ? ' (loudness fallback)' : '';
     await syncStatus(msg.tabId, { state: 'done', message: `Synced: offset ${formatOffset(offset)}${how}` });
+    void maybeAutoSync(msg.tabId, offset); // keep checking it on more audio (e.g. it heard the opening song)
     return;
   }
   const message = msg.error
@@ -835,7 +869,7 @@ async function handle(
         await syncStatus(msg.tabId, { state: 'failed', message: 'Load subtitles first.' });
         return null;
       }
-      await cancelAutoSync(msg.tabId);
+      await stopAutoSession(msg.tabId); // the button listens itself; auto-sync resumes from its answer
       await ensureOffscreen();
       await syncStatus(msg.tabId, { state: 'listening', message: 'Listening… keep the episode playing (up to 60s).' });
       await browser.tabs
@@ -1212,6 +1246,7 @@ export default defineBackground(() => {
     }
   });
   browser.tabs.onRemoved.addListener((tabId) => {
+    void stopAutoSession(tabId); // nobody is watching it any more
     recentFrames.delete(tabId);
     videoRects.delete(tabId);
     void session.remove([tabKey(tabId), pageKey(tabId), videoKey(tabId), autoKey(tabId), titleKey(tabId), urlKey(tabId)]);

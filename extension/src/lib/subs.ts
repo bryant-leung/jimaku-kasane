@@ -182,8 +182,11 @@ export interface AudioFrame {
   pcm: number[];
 }
 export type AutoSyncMessage =
-  /** `prior`: the show's remembered offset, if any; narrows the search. */
-  | { type: 'auto-sync-begin'; tabId: number; fileKey: string; cues: Cue[]; prior?: number }
+  /**
+   * `prior`: the show's remembered offset, if any; narrows the search. `current`: a speech offset
+   * already in place (an earlier sync); the session starts refining it straight away.
+   */
+  | { type: 'auto-sync-begin'; tabId: number; fileKey: string; cues: Cue[]; prior?: number; current?: number }
   | { type: 'auto-sync-cancel'; tabId: number }
   | { type: 'auto-listen-start'; tabId: number; fileKey: string }
   | { type: 'auto-listen-stop'; tabId: number }
@@ -199,7 +202,19 @@ export type AutoSyncMessage =
       from: 'prep' | 'viewer';
       frames: AudioFrame[];
     }
-  | { type: 'auto-sync-result'; tabId: number; fileKey: string; result: SyncResult; error?: string }
+  /**
+   * `keep`: the session goes on listening and may send a better answer later. `refined`: this
+   * answer replaces one auto-sync already applied.
+   */
+  | {
+      type: 'auto-sync-result';
+      tabId: number;
+      fileKey: string;
+      result: SyncResult;
+      error?: string;
+      keep?: boolean;
+      refined?: boolean;
+    }
   /** Background → offscreen: more lines for a running sync (prepared lines keep arriving). */
   | { type: 'auto-sync-cues'; tabId: number; fileKey: string; cues: Cue[] }
   /** Offscreen → background: live progress for the popup. */

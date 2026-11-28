@@ -24,6 +24,7 @@ const SITE_PAGES: Record<string, string> = {
   '/pahe-45': `<title>Mission: Yozakura Family Season 2 Part 2 - 45 :: anime-site</title>
     <iframe src="${PLAYER}/player" width="660" height="380"></iframe>`,
   '/talk': `<h1>Talking</h1><video src="/speech.wav" width="640" height="360" autoplay></video>`,
+  '/talk-loop': `<h1>Talking</h1><video src="/speech.wav" width="640" height="360" autoplay loop></video>`,
   '/embed-talk': `<h1>Player in an iframe</h1><iframe src="${PLAYER}/talk" width="660" height="380" allow="autoplay"></iframe>`,
   // Like animepahe: a big muted "glow" copy in the page, the real player in a cross-origin iframe.
   '/talk-ambient': `<h1>Ambient</h1>

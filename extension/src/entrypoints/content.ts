@@ -443,6 +443,8 @@ export default defineContentScript({
     };
 
     // --- video detection ---
+    /** Set once auto-sync's listener exists: retries a pending listen request when a video attaches. */
+    const listenHook: { retry?: () => void } = {};
     const watched = new WeakSet<HTMLVideoElement>();
     let scanQueued = false;
     const watchSizes = new ResizeObserver(() => queueScan());
@@ -456,6 +458,7 @@ export default defineContentScript({
         }
       }
       overlay.attach(pickVideo());
+      if (overlay.attachedVideo) listenHook.retry?.();
       if (overlay.attachedVideo && !videoReported) {
         videoReported = true;
         send({ type: 'video-found' });
@@ -507,9 +510,41 @@ export default defineContentScript({
 
     let stopAutoCapture: (() => void) | null = null;
     let listeningFor: string | null = null;
+    /** Auto-sync's request to hear this video (kept until it says stop). */
+    let wantListen: { tabId: number; fileKey: string } | null = null;
     /** Live transcription: the line being spoken, and the first segment not yet finished. */
     let draft: { segId: number; cues: Cue[] } | null = null;
     let finishedSeg = 0;
+
+    /**
+     * Starts sending the video's audio for auto-sync, if asked to and able to. Retried when the
+     * extension is switched back on or the video is unmuted, so a request that arrived while it
+     * couldn't listen isn't lost.
+     */
+    const startListening = () => {
+      const v = overlay.attachedVideo;
+      if (!wantListen || !active || !v || v.muted || v.volume === 0 || stopAutoCapture) return;
+      const { tabId, fileKey } = wantListen;
+      listeningFor = fileKey;
+      stopAutoCapture = captureVideoAudio(
+        v,
+        (frames) =>
+          void browser.runtime
+            .sendMessage({ type: 'auto-audio', tabId, fileKey, source, from: 'viewer', frames } satisfies AutoSyncMessage)
+            .catch(() => {}),
+        (error) =>
+          void browser.runtime
+            .sendMessage({ type: 'auto-audio-error', tabId, fileKey, error } satisfies AutoSyncMessage)
+            .catch(() => {}),
+      );
+      if (!stopAutoCapture) {
+        void browser.runtime
+          .sendMessage({ type: 'auto-audio-error', tabId, fileKey, error: 'captureStream unavailable' } satisfies AutoSyncMessage)
+          .catch(() => {});
+      }
+    };
+    window.addEventListener('volumechange', startListening, true); // e.g. a player that starts muted
+    listenHook.retry = startListening;
 
     browser.runtime.onMessage.addListener((msg: SubsUpdated | SyncMessage | AutoSyncMessage, _sender, sendResponse) => {
       if (msg?.type === 'subs-updated') void applyState(msg.state);
@@ -621,27 +656,11 @@ export default defineContentScript({
         stopAutoCapture?.();
         stopAutoCapture = null;
         listeningFor = null;
+        if (msg.type === 'auto-listen-stop') wantListen = null;
       }
-      const audible = (v: HTMLVideoElement) => !v.muted && v.volume > 0;
-      if (msg?.type === 'auto-listen-start' && active && overlay.attachedVideo && audible(overlay.attachedVideo) && !stopAutoCapture) {
-        const { tabId, fileKey } = msg;
-        listeningFor = fileKey;
-        stopAutoCapture = captureVideoAudio(
-          overlay.attachedVideo,
-          (frames) =>
-            void browser.runtime
-              .sendMessage({ type: 'auto-audio', tabId, fileKey, source, from: 'viewer', frames } satisfies AutoSyncMessage)
-              .catch(() => {}),
-          (error) =>
-            void browser.runtime
-              .sendMessage({ type: 'auto-audio-error', tabId, fileKey, error } satisfies AutoSyncMessage)
-              .catch(() => {}),
-        );
-        if (!stopAutoCapture) {
-          void browser.runtime
-            .sendMessage({ type: 'auto-audio-error', tabId, fileKey, error: 'captureStream unavailable' } satisfies AutoSyncMessage)
-            .catch(() => {});
-        }
+      if (msg?.type === 'auto-listen-start') {
+        wantListen = { tabId: msg.tabId, fileKey: msg.fileKey };
+        startListening();
       }
       if (msg?.type === 'sync-time-stop') stopReporting();
       if (msg?.type === 'sync-time-start' && overlay.attachedVideo) {
@@ -682,7 +701,7 @@ export default defineContentScript({
           if (!active) {
             stopAutoCapture?.();
             stopAutoCapture = null;
-          }
+          } else startListening();
           lastTitle = null; // re-report the episode when switched back on
           queueScan();
         });
