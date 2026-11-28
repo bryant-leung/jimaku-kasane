@@ -1134,6 +1134,28 @@ async function updateBadge(tabId: number): Promise<void> {
   await browser.action.setTitle({ tabId, title: badge.title }).catch(() => {});
 }
 
+/** "Show Japanese subtitles" follows detection: ticked when a sub file loads, unticked when none is found. */
+async function syncEnabled(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): Promise<void> {
+  for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
+    const m = /^(tab|auto):(\d+)$/.exec(key);
+    if (!m || !newValue) continue;
+    const tabId = Number(m[2]);
+    if (await prepOf(tabId)) continue;
+    let enabled: boolean | undefined;
+    if (m[1] === 'tab') {
+      if ((oldValue as SubsState | undefined)?.fileName !== (newValue as SubsState).fileName) enabled = true;
+    } else if (
+      (oldValue as AutoStatus | undefined)?.state !== (newValue as AutoStatus).state &&
+      ['not-found', 'error'].includes((newValue as AutoStatus).state)
+    ) {
+      if (!(await session.get(tabKey(tabId)))[tabKey(tabId)]) enabled = false;
+    }
+    if (enabled !== undefined && (await browser.storage.local.get(ENABLED_KEY))[ENABLED_KEY] !== enabled) {
+      await browser.storage.local.set({ [ENABLED_KEY]: enabled });
+    }
+  }
+}
+
 export default defineBackground(() => {
   // Badge follows the tab's state.
   browser.storage.onChanged.addListener((changes, area) => {
@@ -1143,6 +1165,7 @@ export default defineBackground(() => {
         const m = /^(?:tab|auto):(\d+)$/.exec(key);
         if (m) tabs.add(Number(m[1]));
       }
+      void syncEnabled(changes);
       const preps = changes[PREP_KEY];
       for (const v of [preps?.oldValue, preps?.newValue] as (Record<string, Prep> | undefined)[]) {
         for (const p of Object.values(v ?? {})) tabs.add(p.viewer);
