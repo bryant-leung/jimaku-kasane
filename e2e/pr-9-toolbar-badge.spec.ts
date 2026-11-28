@@ -78,13 +78,15 @@ test.describe('toolbar badge', () => {
   });
 
   // P2-B5
-  test('shows ! when Jimaku has nothing and the server is off', async ({ context }) => {
+  test('switches subtitles off when Jimaku has nothing and the server is off', async ({ context, extensionId }) => {
     await mockApis(context, { noFiles: true });
     await context.route(`${SERVER}/**`, (route) => route.abort('connectionrefused'));
     await setJimakuKey(context, FAKE_KEY);
     const page = await context.newPage();
     await page.goto(`${SITE}/pahe`);
-    await expect.poll(text(context, page), { timeout: 15_000 }).toBe('!');
+    const popup = await openPopup(context, extensionId, page);
+    await expect(popup.getByLabel('Show Japanese subtitles')).not.toBeChecked({ timeout: 15_000 });
+    await expect.poll(text(context, page)).toBe('');
   });
 
   // P2-B6

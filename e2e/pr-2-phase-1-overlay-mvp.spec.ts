@@ -103,9 +103,10 @@ unit.describe('parser', () => {
 
 test.describe('video detection', () => {
   // P1-01
-  test('detects a video added after page load', async ({ context }) => {
+  test('detects a video added after page load', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`${SITE}/late`);
+    await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
     await expect(overlayIn(page)).toHaveCount(1) /* attached; empty until subtitles load */;
     await expect(overlayIn(page)).toHaveCount(1);
   });
@@ -139,9 +140,10 @@ test.describe('video detection', () => {
   });
 
   // P1-04
-  test('detects video in a nested cross-origin iframe (2 levels)', async ({ context }) => {
+  test('detects video in a nested cross-origin iframe (2 levels)', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`${SITE}/nested`);
+    await loadFile(await openPopup(context, extensionId, page), 'sample.srt'); // subtitles found → switched on
     const inner = page.frameLocator(`iframe[src^="${PLAYER}"]`).frameLocator(`iframe[src^="${INNER}"]`);
     await expect(overlayIn(inner)).toHaveCount(1) /* attached; empty until subtitles load */;
   });
@@ -352,6 +354,7 @@ test.describe('on/off switches', () => {
     const page = await context.newPage();
     await page.goto(`${SITE}/embed`);
     const popup = await openPopup(context, extensionId, page);
+    await loadFile(popup, 'sample.srt'); // subtitles found → switched on
     const player = page.frameLocator(`iframe[src^="${PLAYER}"]`);
     await expect(overlayIn(player)).toHaveCount(1);
 
