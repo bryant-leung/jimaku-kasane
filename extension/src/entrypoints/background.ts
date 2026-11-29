@@ -40,6 +40,7 @@ import {
   showOffsetKey,
   syncKey,
   syncedKey,
+  syncAtKey,
   autoOffKey,
   appendSyncLog,
   syncLogKey,
@@ -787,6 +788,7 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     await browser.storage.local.set({
       ...offsetWrites(state, offset),
       [syncedKey(state.fileKey)]: found,
+      [syncAtKey(state.fileKey)]: Date.now(),
       ...(state.anilistId !== undefined ? { [syncedShowKey(state.fileKey)]: state.anilistId } : {}),
     });
     const yours = bias ? ` (includes your ${formatOffset(bias)} adjustment)` : '';
@@ -802,14 +804,16 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
             ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
             : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
     await syncStatus(msg.tabId, { state: 'done', message });
-    if (offset !== current) {
+    // Switching to a known part's offset is not a new decision: only answers are logged.
+    if (offset !== current && !msg.piece) {
       await logSync(msg.tabId, {
         fileKey: state.fileKey,
         at: Date.now(),
         from: current,
         to: offset,
-        why: msg.cutAt !== undefined ? 'cut' : msg.piece ? 'piece' : msg.refined ? 're-check' : 'auto',
-        ...(msg.piece ? {} : { confidence: msg.result.confidence, needed: msg.result.needed }),
+        why: msg.cutAt !== undefined ? 'cut' : msg.refined ? 're-check' : 'auto',
+        confidence: msg.result.confidence,
+        needed: msg.result.needed,
         ...(msg.cutAt !== undefined ? { cutAt: msg.cutAt } : {}),
       });
     }
@@ -831,7 +835,11 @@ async function finishSync(msg: Extract<SyncMessage, { type: 'sync-result' }>): P
     const key = offsetKey(state.fileKey);
     const before = ((await browser.storage.local.get(key))[key] as number | undefined) ?? 0;
     // synced:<file> marks this as a sync (not your own nudge), so auto-sync goes on re-checking it.
-    await browser.storage.local.set({ ...offsetWrites(state, offset), [syncedKey(state.fileKey)]: offset });
+    await browser.storage.local.set({
+      ...offsetWrites(state, offset),
+      [syncedKey(state.fileKey)]: offset,
+      [syncAtKey(state.fileKey)]: Date.now(),
+    });
     if (offset !== before) {
       await logSync(msg.tabId, {
         fileKey: state.fileKey,
@@ -1202,7 +1210,15 @@ async function handle(
       if (!state) return null;
       // Undoing is setting it yourself: auto-sync stops, so it can't make the same change again.
       await stopAutoSession(msg.tabId);
-      await browser.storage.local.set({ ...offsetWrites(state, msg.to), [autoOffKey(state.fileKey)]: true });
+      const stored = await browser.storage.local.get([SYNC_BIAS_KEY, BIAS_LOG_KEY]);
+      const bias = biasFor(stored[BIAS_LOG_KEY] as BiasLog | undefined, state.anilistId, stored[SYNC_BIAS_KEY] as number | undefined);
+      // synced:<file> moves with it: going back to an earlier answer isn't a taste to learn.
+      await browser.storage.local.set({
+        ...offsetWrites(state, msg.to),
+        [syncedKey(state.fileKey)]: roundOffset(msg.to - bias),
+        [syncAtKey(state.fileKey)]: Date.now(),
+        [autoOffKey(state.fileKey)]: true,
+      });
       await syncStatus(msg.tabId, {
         state: 'done',
         message: `Undone: offset ${formatOffset(msg.to)}. Auto-sync is paused for this file (Resume auto-sync to hand it back).`,
@@ -1294,7 +1310,9 @@ export default defineBackground(() => {
     for (const [key, change] of Object.entries(changes)) {
       if (!key.startsWith('offset:') || typeof change.newValue !== 'number') continue;
       const fileKey = key.slice('offset:'.length);
-      if (changes[syncedKey(fileKey)]) continue; // this write *is* the auto-sync
+      // Set for you (auto-sync, the Sync button, Undo), not a nudge. (The synced: value alone can stay
+      // the same between two writes, and then it's missing from `changes`.)
+      if (changes[syncAtKey(fileKey)] || changes[syncedKey(fileKey)]) continue;
       for (const [tabId, f] of autoSessions) if (f === fileKey) void cancelAutoSync(tabId);
       void (biasQueue = biasQueue.then(async () => {
         const s = await browser.storage.local.get([syncedKey(fileKey), syncedShowKey(fileKey), BIAS_LOG_KEY]);

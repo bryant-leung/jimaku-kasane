@@ -296,6 +296,11 @@ export const LIVE_DRAFTS_KEY = 'liveDrafts';
 export const syncedKey = (fileKey: string) => `synced:${fileKey}`;
 /** The show (AniList id) of a file auto-sync handled, so your corrections are learned per show. */
 export const syncedShowKey = (fileKey: string) => `syncedShow:${fileKey}`;
+/**
+ * When the extension last set a file's offset for you (ms). Written with every such change, so it
+ * always shows up in the change event: a change without it is yours (a nudge).
+ */
+export const syncAtKey = (fileKey: string) => `syncAt:${fileKey}`;
 
 /**
  * Old single global correction (storage.local): still read as a fallback until a correction is
@@ -322,7 +327,7 @@ export interface SyncLogEntry {
   at: number;
   from: number;
   to: number;
-  why: 'auto' | 're-check' | 'cut' | 'piece' | 'button';
+  why: 'auto' | 're-check' | 'cut' | 'button';
   confidence?: number;
   needed?: number;
   /** Video time a cut starts (why = 'cut'). */
@@ -338,8 +343,7 @@ export function appendSyncLog(log: readonly SyncLogEntry[] | undefined, entry: S
 
 /**
  * How sure a sync answer is, in words: its confidence against the bar it had to clear (twice the
- * bar or more: sure; over it: fairly sure). Null when there's nothing to judge (e.g. a switch to
- * the offset of another part of the episode).
+ * bar or more: sure; over it: fairly sure). Null when there's nothing to judge.
  */
 export function confidenceLabel(confidence: number | undefined, needed: number | undefined): string | null {
   if (confidence === undefined || needed === undefined || needed <= 0 || confidence <= 0) return null;
@@ -351,7 +355,6 @@ const WHY_LABEL: Record<SyncLogEntry['why'], string> = {
   auto: 'Auto-sync',
   're-check': 'Re-check',
   cut: 'Cut found',
-  piece: 'Part of the episode',
   button: 'Sync button',
 };
 

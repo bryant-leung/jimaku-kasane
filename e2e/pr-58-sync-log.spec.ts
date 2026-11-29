@@ -1,9 +1,10 @@
 /**
- * The popup lists the timing changes made for you (auto-sync, re-checks, cuts, the Sync button)
- * with how sure each was and an Undo button; Undo puts the offset back and pauses auto-sync for
+ * The popup lists the timing changes made for you (auto-sync, re-checks, cuts, the Sync button;
+ * not switches between parts of an episode) with how sure each was and an Undo button; Undo isn't
+ * learned as your usual correction; Undo puts the offset back and pauses auto-sync for
  * the file, and "Resume auto-sync" hands it back (also after a manual nudge).
  *
- * Run: npm run test:e2e -- e2e/pr-57-sync-log.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-58-sync-log.spec.ts
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ unit.describe('wording', () => {
     expect(confidenceLabel(8, 4)).toBe('sure');
     expect(confidenceLabel(5, 4)).toBe('fairly sure');
     expect(confidenceLabel(3.5, 4)).toBe('unsure');
-    expect(confidenceLabel(0, 4)).toBeNull(); // a switch between parts: nothing to judge
+    expect(confidenceLabel(0, 4)).toBeNull();
     expect(confidenceLabel(undefined, undefined)).toBeNull();
   });
 
@@ -28,7 +29,6 @@ unit.describe('wording', () => {
     expect(describeChange(entry({ why: 'cut', from: 2, to: 32, cutAt: 410, confidence: 9, needed: 4 }))).toBe(
       'Cut found: +2.0s → +32.0s from 6:50 (sure)',
     );
-    expect(describeChange(entry({ why: 'piece', from: 32, to: 2 }))).toBe('Part of the episode: +32.0s → +2.0s');
     expect(describeChange(entry({ why: 'button', to: -1.2, confidence: 4.5, needed: 4 }))).toBe('Sync button: +0.0s → -1.2s (fairly sure)');
   });
 
@@ -78,11 +78,21 @@ test.describe('in the popup', () => {
     await expect(resume).toBeVisible();
     await page.waitForTimeout(45_000); // paused: no re-check moves it
     await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    // Going back to an earlier answer isn't learned as your usual correction.
+    const biasLog = await context.serviceWorkers()[0]!.evaluate(() =>
+      (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome.storage.local
+        .get('syncBiasLog')
+        .then((s) => s.syncBiasLog ?? {}),
+    );
+    expect(biasLog).toEqual({});
 
     await resume.click();
     await expect(resume).toBeHidden();
     await expect(popup.getByText(/^Auto-sync re-checked on more audio: offset \+3\.[0-4]s$/)).toBeVisible({ timeout: 90_000 });
     await expect(log.getByRole('listitem').first()).toContainText(/Re-check: \+0\.0s → \+3\.[0-4]s/);
+    // That re-check's write is the extension's, not yours: auto-sync isn't paused again.
+    await page.waitForTimeout(3000);
+    await expect(resume).toBeHidden();
   });
 
   test('a manual nudge while auto-sync listens offers Resume auto-sync', async ({ context, extensionId }) => {
