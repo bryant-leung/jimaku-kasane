@@ -14,6 +14,14 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - When Jimaku has several subtitle files for an episode, the best one loads: signs- or songs-only tracks, other languages, whole-season batches and files far smaller than the rest come last, and the file named with the episode and the fuller one come first. The popup lists the others under "Jimaku file" to switch to, and the one you pick loads first the next time you open that episode (#59).
 
 ### Fixed
+- Auto-sync after a page reload hears the reloaded page (it ignored its audio as another video's) (#62).
+- Opening another file in the tab stops the previous file's auto-sync, also when the new file isn't auto-synced (#62).
+- Pressing Sync hands the timing back to auto-sync, even after you set it yourself, and auto-sync carries on when the button finds nothing (#62).
+- The Sync button no longer closes the offscreen page while live transcription, compare mode or the prepared copy use it (#62).
+- Auto-sync keeps track of its sessions across a service-worker restart, so results, a nudge's pause and tab close still reach them (#62).
+- A nudge made while auto-sync is working out or starting a sync always wins (#62).
+- A cut found earlier in the episode than one already known keeps that one (#62).
+- The first notebook screenshot after subtitles load is cropped to the video (#62).
 - Setting the timing yourself ([ / ] / ±0.1s) stops auto-sync for that file, so its late answer can't overwrite yours; kept across restarts (#52, #53).
 - Reloading the page during auto-sync no longer leaves it listening to nothing; closing the tab ends it (#53).
 - Auto-sync no longer goes deaf when subtitles are switched off and on (or a file loads just after "no subtitles found" switched them off), or when the player starts muted (#53).
