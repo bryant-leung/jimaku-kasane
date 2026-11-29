@@ -27,4 +27,5 @@ Test cases and evidence:
 - The test title is the case. List them all with `npx playwright test --list`. New tests need no case table and no ID.
 - No run log in the repo. A PR's evidence is the verbatim output in its body (**Tests run**) and the CI run.
 - Checks that need a real site: [docs/MANUAL_CHECKS.md](../docs/MANUAL_CHECKS.md).
+- Live sync check on real episodes: `e2e/live/` (own config, never in CI). Put episode page URLs in `e2e/live/episodes.json`, then `JIMAKU_API_KEY=… npm run test:live`. Report: `e2e/live/report/<time>.json`.
 - Older specs cite case IDs from the archived tables: [docs/archive/TEST_PLAN-2026-11.md](../docs/archive/TEST_PLAN-2026-11.md).

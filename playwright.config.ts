@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: 'live/**', // real sites: npm run test:live
   // Each test launches its own Chromium with a throwaway profile, so tests are independent.
   fullyParallel: true,
   workers: process.env.CI ? 2 : '50%',

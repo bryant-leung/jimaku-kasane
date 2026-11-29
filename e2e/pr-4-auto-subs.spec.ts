@@ -69,6 +69,12 @@ unit.describe('lookup logic', () => {
     expect(await findFranchise(fakeHttp(), 'nothing like this')).toBeNull();
   });
 
+  unit('prefers the TV series over a spin-off ONA that ranks first', async () => {
+    const m = (id: number, format: string) => ({ id, episodes: 12, format, title: { romaji: 'x', english: null }, relations: { edges: [] } });
+    const http = { json: async () => ({ data: { Page: { media: [m(1, 'ONA'), m(2, 'TV')] } } }) } as unknown as Http;
+    expect((await findFranchise(http, 'Frieren'))?.matched.id).toBe(2);
+  });
+
   // P1-43
   unit('picks text subtitle files only', () => {
     const f = (name: string) => ({ url: name, name, size: 1 });
@@ -80,6 +86,10 @@ unit.describe('lookup logic', () => {
     const web = f('Show.S02E17.WEBRip.Netflix.ja[cc].ass');
     expect(pickFile([tv, web])?.name).toBe(web.name);
     expect(pickFile([tv, f('Show S2 - 17 (CBC TV).sup')])?.name).toBe(tv.name);
+    // 第N話 (absolute) beats the per-season SxxE01 tag: episode 1 is not "S06E01 第79話"
+    const s6 = f('ドラゴンボール.S06E01.第79話.WEBRip.Netflix.ja[cc].srt');
+    const s1 = f('ドラゴンボール.S01E01.第1話.WEBRip.Netflix.ja[cc].srt');
+    expect(pickFile([s6, s1], 1)?.name).toBe(s1.name);
   });
 
   // P1-44
