@@ -378,6 +378,9 @@ test.describe('offset', () => {
     await loadFile(popup, 'sample.srt');
     await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
     await page.bringToFront();
+    // Hotkeys do nothing until the page itself has the lines (a moment after the popup says so).
+    await setTime(page, 2);
+    await expect(overlayIn(page)).toHaveText('はじめまして');
     return { page, popup };
   }
 
