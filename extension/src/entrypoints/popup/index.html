@@ -19,6 +19,7 @@
       .switches label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; }
       #auto { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: #f2f2f2; }
       #auto[hidden] { display: none; }
+      #file-pick[hidden] { display: none; }
       details { margin-top: 10px; }
       summary { cursor: pointer; font-weight: 600; }
       .row { display: flex; gap: 4px; margin-top: 4px; }
@@ -39,6 +40,10 @@
     </div>
 
     <p id="auto" hidden></p>
+    <div id="file-pick" hidden style="margin: -4px 0 10px">
+      <label for="jimaku-file">Jimaku file <span id="file-count"></span></label>
+      <select id="jimaku-file" style="width: 100%"></select>
+    </div>
     <button type="button" id="recheck" hidden style="margin: -4px 0 10px">Check Jimaku again</button>
     <button type="button" id="stop-prep" hidden style="margin: -4px 0 10px">Stop preparing (use live)</button>
     <p id="live-hint" class="hint" hidden style="margin: -4px 0 10px">

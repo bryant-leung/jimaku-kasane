@@ -167,18 +167,72 @@ export interface JimakuFile {
 /** Streaming rips share timing with what sites play; TV broadcast rips are often offset. */
 const STREAMING_SOURCE = /web[-_. ]?(?:rip|dl)|netflix|amazon|\bamzn\b|disney|crunchyroll|\bcr\b|hulu|abema|u-?next/i;
 
-/** Text subtitles only (.sup/.zip can't be parsed); streaming sources first, then .srt before .ass. */
-export function pickFile(files: JimakuFile[]): JimakuFile | null {
-  const format = (name: string) => (/\.srt$/i.test(name) ? 0 : /\.(ass|ssa)$/i.test(name) ? 1 : 9);
-  const rank = (name: string) => format(name) + (STREAMING_SOURCE.test(name) ? 0 : 2);
-  return files.filter((f) => format(f.name) < 9).sort((a, b) => rank(a.name) - rank(b.name))[0] ?? null;
+const SIGNS_ONLY = /\b(?:signs?|songs?|forced|karaoke|kfx)\b/i;
+const FULL_DIALOGUE = /\b(?:full|dialog(?:ue)?)\b/i;
+const OTHER_LANG_END = /[._ \-[(](?:en|eng|english|zh|chs|cht|chi|ko|kor)[\])]?\.(?:srt|ass|ssa)$/i;
+const OTHER_LANG_TAG = /[[(](?:en|eng|english|chs|cht|chi|kor)[\])]/i;
+const RANGE = /(?<![\dA-Za-z.])(\d+)(?:-|\s*[~～]\s*)(\d+)(?![\dA-Za-z])/g;
+
+const fileFormat = (name: string) => (/\.srt$/i.test(name) ? 0 : /\.(ass|ssa)$/i.test(name) ? 1 : 9);
+
+/** A name like "Show 01-12.srt" covers many episodes, so its timing can't match one. */
+const isBatch = (name: string) => [...name.matchAll(RANGE)].some((m) => Number(m[2]) > Number(m[1]));
+
+/**
+ * The episode a file name gives: "S01E05", "EP05" or "第5話", else the last number outside brackets
+ * that isn't part of a word like "S2", "1080p" or "x264" ("Kaiju No. 8 - 12" is episode 12).
+ */
+function fileEpisode(name: string): number | undefined {
+  const base = name.replace(/\.(?:srt|ass|ssa)$/i, '');
+  const tagged = /(?:\bS\d{1,2}E|\bEP?|第)(\d{1,4})(?!\d)/i.exec(base);
+  if (tagged) return Number(tagged[1]);
+  const outside = base.replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ');
+  const last = [...outside.matchAll(/(?<![\dA-Za-z])(\d{1,4})(?:v\d)?(?![\dA-Za-z])/g)].at(-1);
+  return last ? Number(last[1]) : undefined;
+}
+
+/** Signs/songs-only, another language or a whole-batch file: unlikely to be the dialogue we want. */
+function suspectName(name: string): boolean {
+  if (SIGNS_ONLY.test(name) && !FULL_DIALOGUE.test(name)) return true;
+  return OTHER_LANG_END.test(name) || OTHER_LANG_TAG.test(name) || isBatch(name);
+}
+
+/**
+ * Text subtitles only (.sup/.zip can't be parsed), best first: not suspect, then naming the
+ * episode, then streaming sources, .srt before .ass, and larger files.
+ */
+export function rankFiles(files: JimakuFile[], episode?: number): JimakuFile[] {
+  const kept = files.filter((f) => fileFormat(f.name) < 9);
+  // "Tiny" is measured against dialogue files only: a heavily typeset signs track is often the biggest.
+  const largest = [0, 0];
+  for (const f of kept.filter((x) => !suspectName(x.name))) {
+    largest[fileFormat(f.name)] = Math.max(largest[fileFormat(f.name)]!, f.size);
+  }
+  const useEpisode = episode !== undefined && kept.some((f) => fileEpisode(f.name) === episode);
+
+  const key = (f: JimakuFile) => {
+    const format = fileFormat(f.name);
+    const tiny = f.size > 0 && f.size < largest[format]! * 0.25;
+    const suspect = tiny || suspectName(f.name) ? 1 : 0;
+    const noEpisode = useEpisode && fileEpisode(f.name) !== episode ? 1 : 0;
+    return [suspect, noEpisode, format + (STREAMING_SOURCE.test(f.name) ? 0 : 2)] as const;
+  };
+  return kept
+    .map((f) => ({ f, k: key(f) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || b.f.size - a.f.size)
+    .map((x) => x.f);
+}
+
+export function pickFile(files: JimakuFile[], episode?: number): JimakuFile | null {
+  return rankFiles(files, episode)[0] ?? null;
 }
 
 export async function findJimakuFile(
   http: Http,
   apiKey: string,
   candidates: Candidate[],
-): Promise<{ file: JimakuFile; entry: JimakuEntry; candidate: Candidate } | null> {
+  prefer?: string,
+): Promise<{ file: JimakuFile; files: JimakuFile[]; entry: JimakuEntry; candidate: Candidate } | null> {
   const headers = { Authorization: apiKey };
   const entries = new Map<number, JimakuEntry[]>();
   for (const candidate of candidates) {
@@ -195,8 +249,9 @@ export async function findJimakuFile(
         `${JIMAKU_API}/entries/${entry.id}/files?episode=${candidate.episode}`,
         { headers },
       );
-      const file = pickFile(files);
-      if (file) return { file, entry, candidate };
+      const ranked = rankFiles(files, candidate.episode);
+      const file = ranked.find((f) => f.url === prefer) ?? ranked[0];
+      if (file) return { file, files: ranked, entry, candidate };
     }
   }
   return null;
@@ -204,8 +259,44 @@ export async function findJimakuFile(
 
 // --- The whole lookup ---
 
+/** Shared wording for the HTTP failures users can act on; null for anything else. */
+function httpFailure(e: unknown): string | null {
+  const status = e instanceof HttpError ? e.status : 0;
+  if (status === 401) return 'Jimaku rejected the API key.';
+  if (status === 429) return 'Rate limited by AniList/Jimaku; try again in a minute.';
+  return null;
+}
+
+/** Downloads and parses one Jimaku file; never throws. */
+export async function downloadSubs(
+  http: Http,
+  apiKey: string,
+  file: JimakuFile,
+): Promise<{ ok: true; cues: Cue[] } | { ok: false; message: string }> {
+  try {
+    const bytes = await http.bytes(file.url, { headers: { Authorization: apiKey } });
+    const parsed = parseSubtitleFile(file.name, bytes);
+    if (!parsed.ok) return { ok: false, message: parsed.error };
+    return { ok: true, cues: parsed.cues };
+  } catch (e) {
+    const message =
+      httpFailure(e) ?? `Download failed for ${file.name} (${e instanceof Error ? e.message : String(e)}).`;
+    return { ok: false, message };
+  }
+}
+
 export type AutoResult =
-  | { ok: true; fileName: string; cues: Cue[]; show: string; anilistId: number }
+  | {
+      ok: true;
+      fileName: string;
+      cues: Cue[];
+      show: string;
+      anilistId: number;
+      /** Usable files for this episode, best first. */
+      files: JimakuFile[];
+      /** URL of the file that was loaded. */
+      fileUrl: string;
+    }
   | { ok: false; state: 'no-key' | 'not-found' | 'error'; message: string; anilistId?: number };
 
 export async function resolveSubs(
@@ -213,6 +304,7 @@ export async function resolveSubs(
   apiKey: string | undefined,
   info: EpisodeInfo,
   franchiseCache?: { get(title: string): Promise<Franchise | null>; set(title: string, f: Franchise): Promise<void> },
+  prefer?: string,
 ): Promise<AutoResult> {
   if (!apiKey) return { ok: false, state: 'no-key', message: 'Add your Jimaku API key in Settings.' };
   const label = `${info.title} ep ${info.episode}`;
@@ -224,7 +316,7 @@ export async function resolveSubs(
     }
     if (!franchise) return { ok: false, state: 'not-found', message: `“${info.title}” not found on AniList.` };
 
-    const hit = await findJimakuFile(http, apiKey, episodeCandidates(franchise, info.episode));
+    const hit = await findJimakuFile(http, apiKey, episodeCandidates(franchise, info.episode), prefer);
     if (!hit) {
       // Season the episode most likely belongs to: the live transcription's glossary comes from it.
       const anilistId = episodeCandidates(franchise, info.episode)[0]?.anilistId ?? franchise.matched.id;
@@ -241,15 +333,11 @@ export async function resolveSubs(
       cues: parsed.cues,
       show: `${season} ep ${hit.candidate.episode}`,
       anilistId: hit.candidate.anilistId,
+      files: hit.files,
+      fileUrl: hit.file.url,
     };
   } catch (e) {
-    const status = e instanceof HttpError ? e.status : 0;
-    const message =
-      status === 401
-        ? 'Jimaku rejected the API key.'
-        : status === 429
-          ? 'Rate limited by AniList/Jimaku; try again in a minute.'
-          : `Lookup failed for ${label} (${e instanceof Error ? e.message : String(e)}).`;
+    const message = httpFailure(e) ?? `Lookup failed for ${label} (${e instanceof Error ? e.message : String(e)}).`;
     return { ok: false, state: 'error', message };
   }
 }
