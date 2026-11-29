@@ -58,8 +58,9 @@ test.describe('screenshots without the control bar', () => {
   // P2-H1
   test('P2-H1 pointer moving over the video the whole line: logged without a screenshot', async ({ context, extensionId }) => {
     const page = await context.newPage();
-    await play(page, context, extensionId, '漠然とした気持ち', '03', true);
-    await stopMovingAt(page, 3.2);
+    // 5 s: the video plays from page load, so a short line can be over before the file is in.
+    await play(page, context, extensionId, '漠然とした気持ち', '05', true);
+    await stopMovingAt(page, 5.2);
     await expect.poll(() => rows(context), { timeout: 10_000 }).toEqual([{ word: '漠然', source: 'auto', shot: false }]);
   });
 
@@ -88,7 +89,7 @@ test.describe('screenshots without the control bar', () => {
     const page = await context.newPage();
     // Pointer kept moving over the video: no clean frame can be taken before the click.
     await play(page, context, extensionId, '今日はいい天気', '20', true);
-    await stopMovingAt(page, 1.5);
+    await page.waitForFunction(() => document.querySelector('video')!.currentTime >= 1.5); // still moving at the click
     await overlayIn(page).locator('.w', { hasText: '天気' }).click();
     await expect.poll(() => rows(context)).toEqual([{ word: '天気', source: 'click', shot: false }]);
   });
