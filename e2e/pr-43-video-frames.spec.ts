@@ -48,7 +48,10 @@ test.describe('screenshots from the video', () => {
     await play(page, context, extensionId);
     await page.bringToFront();
     await expect(overlayIn(page)).toHaveText(LINE);
-    await expect.poll(() => shot(context), { timeout: 15_000 }).toMatchObject({ shot: true, width: 320, height: 180, magenta: 0 });
+    await expect.poll(() => shot(context), { timeout: 15_000 }).toMatchObject({ shot: true, width: 320, height: 180 });
+    // The video cycles through every hue: near magenta, JPEG blur around its text can trip a few pixels.
+    // The page around it would be a large share of the picture.
+    expect((await shot(context))!.magenta).toBeLessThan(0.001);
   });
 
   // P2-V2
