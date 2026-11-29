@@ -204,7 +204,9 @@ export type AutoSyncMessage =
     }
   /**
    * `keep`: the session goes on listening and may send a better answer later. `refined`: this
-   * answer replaces one auto-sync already applied.
+   * answer replaces one auto-sync already applied. `cutAt`: the video is cut differently from
+   * this video time on, and the offset changes there. `piece`: playback moved into a part of the
+   * episode with its own offset.
    */
   | {
       type: 'auto-sync-result';
@@ -214,6 +216,8 @@ export type AutoSyncMessage =
       error?: string;
       keep?: boolean;
       refined?: boolean;
+      cutAt?: number;
+      piece?: boolean;
     }
   /** Background → offscreen: more lines for a running sync (prepared lines keep arriving). */
   | { type: 'auto-sync-cues'; tabId: number; fileKey: string; cues: Cue[] }

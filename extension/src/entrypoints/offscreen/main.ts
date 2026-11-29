@@ -5,9 +5,12 @@ import type { AutoSyncMessage, SyncMessage } from '@/lib/subs';
 import {
   settledOffset,
   alignPoints,
+  CUT_WINDOW_S,
   computeSync,
   pickClock,
-  refineStep,
+  pieceAt,
+  refineCheck,
+  type OffsetPiece,
   type EnergyFrame,
   type SyncMode,
   type SyncResult,
@@ -157,8 +160,16 @@ interface AutoSession {
   history: SyncResult[];
   /** Speech offset in place (applied by this session or an earlier sync); set → refining. */
   current?: number;
-  /** A re-check's different answer, waiting to be found again before it replaces `current`. */
+  /** Offsets by part of the episode, once refining (one piece unless a cut was found). */
+  pieces: OffsetPiece[];
+  /** A re-check's different answer, waiting to be found again before it replaces its piece's offset. */
   pending: number | null;
+  /** The piece `pending` belongs to. */
+  pendingPiece: number;
+  /** A possible cut found in the recent audio, and on how many checks in a row. */
+  cutPending: { offset: number; count: number } | null;
+  /** Audio frames received since the last seek (the recent window never spans a seek). */
+  sinceSeek: number;
   /** Already told the user the first answer couldn't be confirmed. */
   gaveUp: boolean;
 }
@@ -176,9 +187,17 @@ function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: s
 }
 
 /** Sends an answer but keeps listening, to confirm or improve it on more audio. */
-function applyAuto(tabId: number, s: AutoSession, result: SyncResult): void {
+function applyAuto(
+  tabId: number,
+  s: AutoSession,
+  result: SyncResult,
+  how: { cutAt?: number; piece?: boolean } = {},
+): void {
   const refined = s.current !== undefined;
-  if (result.offset !== null) s.current = result.offset;
+  if (result.offset !== null) {
+    s.current = result.offset;
+    if (!refined) s.pieces = [{ from: -Infinity, offset: result.offset }];
+  }
   void browser.runtime.sendMessage({
     type: 'auto-sync-result',
     tabId,
@@ -186,17 +205,27 @@ function applyAuto(tabId: number, s: AutoSession, result: SyncResult): void {
     result,
     keep: true,
     refined,
+    ...how,
   } satisfies AutoSyncMessage);
 }
 
-/** With an offset in place: re-align on everything heard so far (see `refineStep`). */
-function refine(tabId: number, s: AutoSession, current: number): void {
-  if (s.heard - s.lastCheck < REFINE_EVERY_S) return;
+/** With an offset in place: a re-check every REFINE_EVERY_S of audio (see `refineCheck`). */
+function refine(tabId: number, s: AutoSession): void {
+  if (s.heard - s.lastCheck < REFINE_EVERY_S || s.lastT === null) return;
   s.lastCheck = s.heard;
-  const result = alignPoints(s.points, s.cues, 'vad', current);
-  const step = refineStep(result, current, s.pending);
-  s.pending = step.pending;
-  if (step.apply !== null) applyAuto(tabId, s, { ...result, offset: step.apply });
+  const window = Math.round(CUT_WINDOW_S / FRAME_S);
+  const recent = s.sinceSeek >= window ? s.points.slice(-window) : null;
+  const check = refineCheck(s, s.points, recent, s.cues, s.lastT);
+  if (check.apply === null || !check.result) return;
+  applyAuto(tabId, s, { ...check.result, offset: check.apply }, check.cutAt !== undefined ? { cutAt: check.cutAt } : {});
+}
+
+/** After a seek (or playing on) into another piece: that piece's offset, at once. */
+function followPieces(tabId: number, s: AutoSession): void {
+  if (s.current === undefined || s.lastT === null || s.pieces.length < 2) return;
+  const offset = s.pieces[pieceAt(s.pieces, s.lastT)]!.offset;
+  if (offset === s.current) return;
+  applyAuto(tabId, s, { offset, bestGuess: offset, confidence: 0, speechSeconds: 0 }, { piece: true });
 }
 
 function reportProgress(tabId: number, s: AutoSession): void {
@@ -217,8 +246,13 @@ function reportProgress(tabId: number, s: AutoSession): void {
 async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; pcm: number[] }[]): Promise<void> {
   const vad = await s.vad;
   for (const f of frames) {
-    if (s.lastT !== null && Math.abs(f.t - s.lastT - FRAME_S) > 0.5) vad.reset(); // seek or pause
+    if (s.lastT !== null && Math.abs(f.t - s.lastT - FRAME_S) > 0.5) {
+      vad.reset(); // seek or pause
+      s.sinceSeek = 0;
+      s.cutPending = null;
+    }
     s.lastT = f.t;
+    s.sinceSeek++;
     const pcm = Float32Array.from(f.pcm, (v) => v / 32768);
     for (const v of pcm) s.peak = Math.max(s.peak, Math.abs(v));
     s.points.push({ t: f.t, db: await vad.process(pcm) });
@@ -229,7 +263,10 @@ async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; p
   if (sessions.get(tabId) !== s) return;
   const none = { offset: null, bestGuess: null, confidence: 0, speechSeconds: 0 };
   if (s.heard >= SILENT_AFTER_S && s.peak < 1e-3) return finishAuto(tabId, s, none, 'silent');
-  if (s.current !== undefined) return refine(tabId, s, s.current);
+  if (s.current !== undefined) {
+    followPieces(tabId, s);
+    return refine(tabId, s);
+  }
   // With the show's offset as a hint, a shorter stretch of audio is enough for a first check.
   const firstCheck = s.prior !== undefined ? AUTO_FIRST_CHECK_WITH_PRIOR_S : AUTO_FIRST_CHECK_S;
   if (s.heard < firstCheck || s.heard - s.lastCheck < AUTO_CHECK_EVERY_S) {
@@ -422,7 +459,11 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
       queue: Promise.resolve(),
       history: [],
       current: msg.current,
+      pieces: msg.current === undefined ? [] : [{ from: -Infinity, offset: msg.current }],
       pending: null,
+      pendingPiece: 0,
+      cutPending: null,
+      sinceSeek: 0,
       gaveUp: false,
     });
   }
