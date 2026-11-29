@@ -17,6 +17,17 @@ test.describe('prefer Japanese-only subtitles', () => {
     });
   }
 
+  test('Blue Box season 2: the real file list defaults to a Japanese-only file', () => {
+    const names = [
+      '[Haruhana] Ao no Hako S2 - 01 [WebRip][HEVC-10bit 1080p][CHS, JPN].ass',
+      '[Haruhana] Ao no Hako S2 - 01 [WebRip][HEVC-10bit 1080p][JPN].ass',
+      '[NanakoRaws] Ao no Hako S2 - 01 (CBC TV 1080p HEVC AAC).srt',
+    ];
+    const picked = pickFile(names.map((n, i) => f(n, i === 0 ? 57_129 : 28_756)), 1)!.name;
+    expect(picked).not.toContain('CHS');
+    expect(picked).toBe(names[1]);
+  });
+
   test('a bilingual file is still used when it is all there is', () => {
     expect(pickFile([f('Show - 05 [JP&CHS].srt')], 5)?.name).toBe('Show - 05 [JP&CHS].srt');
   });
