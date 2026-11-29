@@ -176,7 +176,7 @@ const OTHER_LANG_TAG = /[[(](?:en|eng|english|chs|cht|chi|kor)[\])]/i;
 const LANG = '(?:jp|jpn|ja|jap)';
 const OTHER = '(?:zh|chs|cht|chi|cn|en|eng|ko|kor)';
 const BILINGUAL = new RegExp(
-  `bilingual|dual[-_. ]?(?:sub|lang)|[双雙]语|[簡简繁][日中]|[日中][簡简繁中英韓韩]|[英韓韩][日]|(?<![a-z])${LANG}\\s*[&+_/,-]\\s*${OTHER}(?![a-z])|(?<![a-z])${OTHER}\\s*[&+_/,-]\\s*${LANG}(?![a-z])`,
+  `bilingual|dual[-_. ]?(?:sub|lang)|[双雙]语|[簡简繁][日中]|中日|日英|英日|日[韓韩]|[韓韩]日|日中(?=[字双雙])|(?<![a-z])${LANG}\\s*[&+_/,-]\\s*${OTHER}(?![a-z])|(?<![a-z])${OTHER}\\s*[&+_/,-]\\s*${LANG}(?![a-z])`,
   'i',
 );
 const RANGE = /(?<![\dA-Za-z.])(\d+)(?:-|\s*[~～]\s*)(\d+)(?![\dA-Za-z])/g;
@@ -186,15 +186,21 @@ const fileFormat = (name: string) => (/\.srt$/i.test(name) ? 0 : /\.(ass|ssa)$/i
 /** A name like "Show 01-12.srt" covers many episodes, so its timing can't match one. */
 const isBatch = (name: string) => [...name.matchAll(RANGE)].some((m) => Number(m[2]) > Number(m[1]));
 
+/** The episode a file name states outright: "第79話" (the broadcast number, so it wins over "S06E01"), "S01E05" or "EP05". */
+function taggedEpisode(name: string): number | undefined {
+  const base = name.replace(/\.(?:srt|ass|ssa)$/i, '');
+  const tagged = /第(\d{1,4})[話话回]/.exec(base) ?? /(?:\bS\d{1,2}E|\bEP?)(\d{1,4})(?!\d)/i.exec(base);
+  return tagged ? Number(tagged[1]) : undefined;
+}
+
 /**
- * The episode a file name gives: "S01E05", "EP05" or "第5話", else the last number outside brackets
- * that isn't part of a word like "S2", "1080p" or "x264" ("Kaiju No. 8 - 12" is episode 12).
+ * The episode a file name gives: a stated one, else the last number outside brackets that isn't
+ * part of a word like "S2", "1080p" or "x264" ("Kaiju No. 8 - 12" is episode 12).
  */
 function fileEpisode(name: string): number | undefined {
+  const stated = taggedEpisode(name);
+  if (stated !== undefined) return stated;
   const base = name.replace(/\.(?:srt|ass|ssa)$/i, '');
-  // 第N話 is the broadcast number; "S06E01 第79話" restarts per season, so it wins.
-  const tagged = /第(\d{1,4})(?!\d)/.exec(base) ?? /(?:\bS\d{1,2}E|\bEP?)(\d{1,4})(?!\d)/i.exec(base);
-  if (tagged) return Number(tagged[1]);
   const outside = base.replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ');
   const last = [...outside.matchAll(/(?<![\dA-Za-z])(\d{1,4})(?:v\d)?(?![\dA-Za-z])/g)].at(-1);
   return last ? Number(last[1]) : undefined;
@@ -258,9 +264,10 @@ export async function findJimakuFile(
         `${JIMAKU_API}/entries/${entry.id}/files?episode=${candidate.episode}`,
         { headers },
       );
-      // Jimaku's episode filter reads "S06E01"; a file that also says 第79話 is another episode.
+      // Jimaku's episode filter reads "S06E01"; a file that also says 第79話 is another episode. Only a
+      // stated number drops a file: a guessed one (a year, "Part 2", "H.264") just ranks it lower.
       const ranked = rankFiles(files, candidate.episode).filter((f) => {
-        const n = fileEpisode(f.name);
+        const n = taggedEpisode(f.name);
         return n === undefined || n === candidate.episode;
       });
       const file = ranked.find((f) => f.url === prefer) ?? ranked[0];
