@@ -29,12 +29,20 @@ const MEDIA: Record<number, ReturnType<typeof media>> = {
 export const FAKE_KEY = 'test-jimaku-key';
 export const DOWNLOAD_URL = 'https://jimaku.cc/entry/12748/download/S2%20-%2017.srt';
 export const DOWNLOAD_URL_18 = 'https://jimaku.cc/entry/12748/download/S2%20-%2018.ass';
+/** With `manyFiles`: a streaming rip of ep 17 (ranked first) and a signs-only track (ranked last). */
+export const DOWNLOAD_URL_WEB = 'https://jimaku.cc/entry/12748/download/S2%20-%2017%20%5BWEBRip%20Netflix%5D.srt';
+export const DOWNLOAD_URL_SIGNS = 'https://jimaku.cc/entry/12748/download/S2%20-%2017%20%5BSigns%5D.ass';
+const WEB_SRT = '1\n00:00:01,000 --> 00:00:03,000\nウェブ版です\n\n2\n00:00:04,000 --> 00:00:06,000\nこちらも\n';
 
 export interface FakeOptions {
   /** Jimaku has no file for the episode yet. */
   noFiles?: boolean;
   /** Hold the subtitle download this long (ms), to test navigation mid-lookup. */
   downloadDelayMs?: number;
+  /** Ep 17 has three usable files (TV .srt, signs .ass, streaming .srt), listed out of rank order. */
+  manyFiles?: boolean;
+  /** This download URL answers HTTP 500. */
+  failDownload?: string;
 }
 
 /** Answers one request like the real APIs would. `null` = unknown URL. */
@@ -65,6 +73,17 @@ export function fakeApi(
         return { status: 200, json: [{ url: DOWNLOAD_URL_18, name: 'S2 - 18.ass', size: 9 }] };
       }
       if (opts.noFiles || u.searchParams.get('episode') !== '17') return { status: 200, json: [] };
+      if (opts.manyFiles) {
+        return {
+          status: 200,
+          json: [
+            { url: `${DOWNLOAD_URL.replace('.srt', '.sup')}`, name: 'S2 - 17.sup', size: 900_000 },
+            { url: DOWNLOAD_URL, name: 'S2 - 17.srt', size: 40_000 },
+            { url: DOWNLOAD_URL_SIGNS, name: 'S2 - 17 [Signs].ass', size: 2_000 },
+            { url: DOWNLOAD_URL_WEB, name: 'S2 - 17 [WEBRip Netflix].srt', size: 41_000 },
+          ],
+        };
+      }
       return {
         status: 200,
         json: [
@@ -73,7 +92,9 @@ export function fakeApi(
         ],
       };
     }
-    if (url === DOWNLOAD_URL_18) {
+    if (url === opts.failDownload) return { status: 500, json: { error: 'server error', code: 500 } };
+    if (url === DOWNLOAD_URL_WEB) return { status: 200, body: Buffer.from(WEB_SRT) };
+    if (url === DOWNLOAD_URL_18 || url === DOWNLOAD_URL_SIGNS) {
       return { status: 200, body: readFileSync(path.join(import.meta.dirname, 'sample.ass')) };
     }
     if (url === DOWNLOAD_URL) {
