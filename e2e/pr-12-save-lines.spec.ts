@@ -73,6 +73,7 @@ test.describe('save for review', () => {
   // P2-S4
   test('Export for Anki downloads an import file with every saved item', async ({ context, extensionId }) => {
     const { page, popup } = await setup(context, extensionId);
+    await expect(overlayIn(page)).toHaveText('漠然とした気持ちを弄んでいる'); // S does nothing until the line is on screen
     await page.keyboard.press('s');
     await overlayIn(page).locator('.w', { hasText: '漠然' }).click();
     await page.getByRole('dialog', { name: 'Dictionary' }).getByRole('button', { name: 'Save word' }).click();
@@ -90,6 +91,7 @@ test.describe('save for review', () => {
   // P2-S5
   test('Clear needs a second click, then empties the list', async ({ context, extensionId }) => {
     const { page, popup } = await setup(context, extensionId);
+    await expect(overlayIn(page)).toHaveText('漠然とした気持ちを弄んでいる'); // S does nothing until the line is on screen
     await page.keyboard.press('s');
     await expect(popup.getByText('Saved for review: 1')).toBeVisible();
     await popup.getByRole('button', { name: 'Clear' }).click();
