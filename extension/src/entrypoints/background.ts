@@ -780,11 +780,15 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     const yours = bias ? ` (includes your ${formatOffset(bias)} adjustment)` : '';
     // A change from the show's last episode is worth knowing about: [ and ] undo it.
     const was = before !== undefined && Math.abs(before - offset) >= 0.05 ? `; last episode ${formatOffset(before)}` : '';
-    const message = msg.refined
-      ? `Auto-sync re-checked on more audio: offset ${formatOffset(offset)}${yours}`
-      : matches
-        ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
-        : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
+    const message = msg.cutAt !== undefined
+      ? `Auto-sync: this video is cut differently from about ${clock(msg.cutAt)}; offset ${formatOffset(offset)} from there${yours}`
+      : msg.piece
+        ? `Offset ${formatOffset(offset)} for this part of the episode${yours}`
+        : msg.refined
+          ? `Auto-sync re-checked on more audio: offset ${formatOffset(offset)}${yours}`
+          : matches
+            ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
+            : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
     await syncStatus(msg.tabId, { state: 'done', message });
     return;
   }

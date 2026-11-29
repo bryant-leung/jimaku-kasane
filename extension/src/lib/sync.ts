@@ -90,7 +90,7 @@ const LOCAL_WINDOW_S = 3;
  * otherwise make every bin look like speech.
  */
 export function speechMask(
-  points: { t: number; db: number }[],
+  points: readonly { t: number; db: number }[],
   mode: SyncMode = 'energy',
 ): { start: number; bins: Float32Array; speechAbove: number } {
   if (points.length === 0) return { start: 0, bins: new Float32Array(), speechAbove: 0 };
@@ -286,9 +286,10 @@ export function refineStep(
   result: SyncResult,
   current: number,
   pending: number | null,
+  minMove = REFINE_MOVE_MIN_S,
 ): { apply: number | null; pending: number | null } {
   const found = result.offset;
-  if (found === null || Math.abs(found - current) < REFINE_MOVE_MIN_S) return { apply: null, pending: null };
+  if (found === null || Math.abs(found - current) < minMove) return { apply: null, pending: null };
   if (pending !== null && Math.abs(pending - found) <= AGREE_WITHIN_S + 1e-9) return { apply: found, pending: null };
   return { apply: null, pending: found };
 }
@@ -362,9 +363,104 @@ export function maskSongs(
   return { start: mask.start, bins, speechAbove: mask.speechAbove };
 }
 
+/**
+ * Offsets by part of the episode: `offset` applies from video time `from` until the next piece.
+ * A stream cut differently from the subtitle file (a recap, an ad break, a longer opening) needs
+ * a different offset after the cut. The first piece starts at -Infinity.
+ */
+export interface OffsetPiece {
+  from: number;
+  offset: number;
+}
+
+/** Index of the piece playing at video time `t`. */
+export function pieceAt(pieces: readonly OffsetPiece[], t: number): number {
+  let i = 0;
+  while (i + 1 < pieces.length && pieces[i + 1]!.from <= t) i++;
+  return i;
+}
+
+/** The pieces with a new one from `from` on (replacing any that started later). */
+export function splitAt(pieces: readonly OffsetPiece[], from: number, offset: number): OffsetPiece[] {
+  return [...pieces.filter((p) => p.from < from), { from, offset }];
+}
+
+/** Recent audio (since the last seek) checked on its own for a cut. */
+export const CUT_WINDOW_S = 90;
+/** A cut moves the offset at least this much; less is left to the ordinary re-checks. */
+export const CUT_MIN_S = 1;
+/** Successive recent-window checks that must agree (they overlap, so more than two). */
+export const CUT_CHECKS = 3;
+
+/**
+ * One check of the recent audio for a cut: a different offset (≥ 1 s away) found confidently on
+ * CUT_CHECKS successive checks. `pending` carries the candidate and how often it was found.
+ */
+export function cutStep(
+  recent: SyncResult,
+  current: number,
+  pending: { offset: number; count: number } | null,
+): { apply: number | null; pending: { offset: number; count: number } | null } {
+  const found = recent.offset;
+  if (found === null || Math.abs(found - current) < CUT_MIN_S) return { apply: null, pending: null };
+  const count = pending && Math.abs(pending.offset - found) <= AGREE_WITHIN_S + 1e-9 ? pending.count + 1 : 1;
+  if (count >= CUT_CHECKS) return { apply: found, pending: null };
+  return { apply: null, pending: { offset: found, count } };
+}
+
+/** Re-check state carried between checks (see `refineCheck`). */
+export interface RefineState {
+  pieces: OffsetPiece[];
+  /** A re-check's different answer for piece `pendingPiece`, waiting to be found again. */
+  pending: number | null;
+  pendingPiece: number;
+  cutPending: { offset: number; count: number } | null;
+}
+
+/**
+ * One re-check of an offset in place, at playhead `t`:
+ * 1. re-align the piece playing now on everything heard in it (see `refineStep`);
+ * 2. otherwise check `recent` (the last CUT_WINDOW_S of audio since the last seek, or null when
+ *    there isn't that much) on its own: a confident different offset on several checks in a row
+ *    means the video is cut differently from there on, so a new piece starts where that audio
+ *    began (see `cutStep`). Needs earlier audio in the same piece to compare with.
+ * Updates `st`; returns the offset to apply now, if any, and where a cut starts.
+ */
+export function refineCheck(
+  st: RefineState,
+  points: readonly { t: number; db: number }[],
+  recent: readonly { t: number; db: number }[] | null,
+  cues: readonly Cue[],
+  t: number,
+): { apply: number | null; result: SyncResult | null; cutAt?: number } {
+  const i = pieceAt(st.pieces, t);
+  const piece = st.pieces[i]!;
+  const until = st.pieces[i + 1]?.from ?? Infinity;
+  const inPiece = points.filter((p) => p.t >= piece.from && p.t < until);
+  if (st.pendingPiece !== i) st.pending = null;
+  st.pendingPiece = i;
+  const result = alignPoints(inPiece, cues, 'vad', piece.offset);
+  const step = refineStep(result, piece.offset, st.pending);
+  st.pending = step.pending;
+  if (step.apply !== null) {
+    piece.offset = step.apply;
+    st.cutPending = null;
+    return { apply: step.apply, result };
+  }
+  if (!recent || recent.length === 0 || inPiece.length < 2 * recent.length) return { apply: null, result };
+  const found = alignPoints(recent, cues, 'vad');
+  const cut = cutStep(found, piece.offset, st.cutPending);
+  st.cutPending = cut.pending;
+  if (cut.apply === null) return { apply: null, result };
+  const from = recent[0]!.t;
+  st.pieces = splitAt(st.pieces, from, cut.apply);
+  st.pending = null;
+  return { apply: cut.apply, result: found, cutAt: from };
+}
+
 /** Aligns measurements already in video time (e.g. captured in the video's own frame). */
 export function alignPoints(
-  points: { t: number; db: number }[],
+  points: readonly { t: number; db: number }[],
   cues: readonly Cue[],
   mode: SyncMode = 'vad',
   prior?: number,
