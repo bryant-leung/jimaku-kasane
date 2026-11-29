@@ -1,7 +1,7 @@
 /**
  * When Jimaku has several subtitle files, the Japanese-only one is picked over Japanese plus Chinese/English.
  *
- * Run: npm run test:e2e -- e2e/pr-67-jp-only-subs.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-66-jp-only-subs.spec.ts
  */
 import { test, expect } from '@playwright/test';
 import { pickFile } from '../extension/src/lib/autosubs';
