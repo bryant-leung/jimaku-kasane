@@ -637,7 +637,7 @@ async function wordsIn(text: string): Promise<WordGroup[] | null> {
   if (hit) return hit;
   const m = await loadMorph();
   if (!m) return null;
-  const groups = groupWords(m.tokenize(text));
+  const groups = await dictionary.mergeCompounds(groupWords(m.tokenize(text)));
   wordCache.set(text, groups);
   if (wordCache.size > 200) wordCache.delete(wordCache.keys().next().value!);
   return groups;
@@ -656,7 +656,7 @@ async function episodeLines(tabId: number, line: string, g: WordGroup): Promise<
     if (out.length >= 3) break;
     const text = c.text.replace(/\n/g, ' ');
     if (text === line.replace(/\n/g, ' ') || !text.includes(key) || out.some((o) => o.text === text)) continue;
-    if (groupWords(m.tokenize(text)).some(same)) out.push({ text, start: c.start });
+    if ((await dictionary.mergeCompounds(groupWords(m.tokenize(text)))).some(same)) out.push({ text, start: c.start });
   }
   return out;
 }
@@ -729,7 +729,6 @@ function noteWords(
         ...(g.kind === 'name' ? { reading: g.reading } : e?.r[0] ? { reading: e.r[0] } : {}),
         ...(e ? { meaning: e.s.slice(0, 2).map(([, gl]) => gl).join(' / ') } : {}),
         level: m.name ? m.name.label : e?.l ? `N${e.l}` : 'unlisted',
-        ...(m.score !== undefined ? { score: m.score } : {}),
         ...(e && !m.name ? { pos: e.p } : {}),
         ...(e?.t && !m.name ? { topics: e.t } : {}),
         line,
