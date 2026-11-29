@@ -5,10 +5,12 @@ import type { AutoSyncMessage, SyncMessage } from '@/lib/subs';
 import {
   settledOffset,
   alignPoints,
-  CUT_WINDOW_S,
+  BIG_SEEK_S,
+  SEEK_CHECK_S,
   computeSync,
   pickClock,
   pieceAt,
+  recentFor,
   refineCheck,
   type OffsetPiece,
   type EnergyFrame,
@@ -170,6 +172,8 @@ interface AutoSession {
   cutPending: { offset: number; count: number } | null;
   /** Audio frames received since the last seek (the recent window never spans a seek). */
   sinceSeek: number;
+  /** The last seek jumped at least BIG_SEEK_S: check where it landed sooner. */
+  bigSeek: boolean;
   /** Already told the user the first answer couldn't be confirmed. */
   gaveUp: boolean;
 }
@@ -213,9 +217,8 @@ function applyAuto(
 function refine(tabId: number, s: AutoSession): void {
   if (s.heard - s.lastCheck < REFINE_EVERY_S || s.lastT === null) return;
   s.lastCheck = s.heard;
-  const window = Math.round(CUT_WINDOW_S / FRAME_S);
-  const recent = s.sinceSeek >= window ? s.points.slice(-window) : null;
-  const check = refineCheck(s, s.points, recent, s.cues, s.lastT);
+  const recent = recentFor(s.points, s.sinceSeek, s.bigSeek, FRAME_S);
+  const check = refineCheck(s, s.points, recent?.recent ?? null, s.cues, s.lastT, recent?.checks);
   if (check.apply === null || !check.result) return;
   applyAuto(tabId, s, { ...check.result, offset: check.apply }, check.cutAt !== undefined ? { cutAt: check.cutAt } : {});
 }
@@ -250,6 +253,9 @@ async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; p
       vad.reset(); // seek or pause
       s.sinceSeek = 0;
       s.cutPending = null;
+      s.bigSeek = Math.abs(f.t - s.lastT) >= BIG_SEEK_S;
+      // Re-check where a big seek landed as soon as there's enough audio from there.
+      if (s.bigSeek && s.current !== undefined) s.lastCheck = s.heard + SEEK_CHECK_S - REFINE_EVERY_S;
     }
     s.lastT = f.t;
     s.sinceSeek++;
@@ -464,6 +470,7 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
       pendingPiece: 0,
       cutPending: null,
       sinceSeek: 0,
+      bigSeek: false,
       gaveUp: false,
     });
   }
