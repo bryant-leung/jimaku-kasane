@@ -3,7 +3,7 @@
  * (あたし, 俺), interjections (ごめん), one-character words (部) or katakana loanwords (フレージング);
  * JLPT-listed words built only from N5 kanji (青春, 練習) are skipped; words on no list count only
  * if they contain a kanji harder than your level (弄ぶ yes, 金賞 / 入部 no).
- * Since PR 46 the line is drawn by real-use frequency (difficulty score), not the JLPT lists alone.
+ * The line is drawn from the JLPT lists (words on a harder list, or with a kanji harder than your level).
  * Test IDs: docs/archive/TEST_PLAN-2026-11.md P2-Q1..P2-Q5.
  *
  * Run: npm run test:e2e -- e2e/pr-33-harder-words.spec.ts
@@ -41,16 +41,15 @@ unit.describe('what counts as challenging', () => {
 
   // P2-Q2
   unit('P2-Q2 genuinely hard words still are', async () => {
-    // Since PR 46 by real-use frequency: 携わる, 拒む, 措置, 該当 are common in news, so not at N2.
     const hard = ['漠然', '弄ぶ', '嘲笑', '緻密', '臆病', '煩わしい'];
     for (const w of hard) expect(await marked(w, 2), w).toEqual([w]); // N1 / beyond the lists: underlined for an N2 learner
     for (const w of ['曖昧', '圧巻', '顕著', '妥協', '携わる', '拒む']) expect(await marked(w, 3), w).toEqual([w]); // logged at the N3 setting
   });
 
   // P2-Q5
-  unit('P2-Q5 N3 words that are rare in real use are logged at the N3 setting; everyday N3 words are not', async () => {
-    for (const w of ['悪戯', '叱る']) expect(await marked(w, 3), w).toEqual([w]);
-    for (const w of ['掴む', '喋る', '僅か', '覚悟', '途端', '練習']) expect(await marked(w, 3), w).toEqual([]);
+  unit('P2-Q5 N3 words written with a harder kanji are logged at the N3 setting; N3 words in easy kanji are not', async () => {
+    for (const w of ['悪戯', '叱る', '掴む', '喋る', '僅か']) expect(await marked(w, 3), w).toEqual([w]);
+    for (const w of ['覚悟', '途端', '練習']) expect(await marked(w, 3), w).toEqual([]);
     expect(await marked('悪戯', 2)).toEqual([]); // not underlined for an N2 learner
   });
 
