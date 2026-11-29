@@ -42,6 +42,9 @@ const errorEl = $<HTMLParagraphElement>('#error');
 const controls = $<HTMLFieldSetElement>('#offset-controls');
 const offsetEl = $<HTMLSpanElement>('#offset');
 const autoEl = $<HTMLParagraphElement>('#auto');
+const filePick = $<HTMLDivElement>('#file-pick');
+const fileCount = $<HTMLSpanElement>('#file-count');
+const fileSelect = $<HTMLSelectElement>('#jimaku-file');
 const keyInput = $<HTMLInputElement>('#jimaku-key');
 const keyStatus = $<HTMLParagraphElement>('#key-status');
 
@@ -265,6 +268,9 @@ recheckBtn.addEventListener('click', async () => {
   if (tabId !== undefined) await browser.runtime.sendMessage({ type: 'retry-auto', tabId } satisfies ExtRequest);
 });
 
+/** A pick is downloading: status updates meanwhile must not re-enable the list. */
+let picking = false;
+
 function showAuto(status: AutoStatus | undefined): void {
   autoEl.hidden = !status;
   autoEl.textContent = status ? `Auto: ${status.message}` : '';
@@ -274,7 +280,24 @@ function showAuto(status: AutoStatus | undefined): void {
   const preparing = !!status?.message.includes('Preparing ahead');
   $<HTMLParagraphElement>('#live-hint').hidden = !live && !preparing;
   stopPrepBtn.hidden = !preparing;
+  const files = status?.state === 'loaded' ? (status.files ?? []) : [];
+  filePick.hidden = files.length < 2;
+  fileCount.textContent = `(${files.length} found)`;
+  fileSelect.replaceChildren(...files.map((f) => new Option(f.name, f.url)));
+  if (status?.chosen) fileSelect.value = status.chosen;
+  fileSelect.disabled = picking;
 }
+
+fileSelect.addEventListener('change', async () => {
+  const tabId = await targetTabId();
+  if (tabId === undefined) return;
+  picking = fileSelect.disabled = true;
+  try {
+    await browser.runtime.sendMessage({ type: 'pick-file', tabId, url: fileSelect.value } satisfies ExtRequest);
+  } finally {
+    picking = fileSelect.disabled = false;
+  }
+});
 
 $<HTMLButtonElement>('#save-key').addEventListener('click', async () => {
   const key = keyInput.value.trim();

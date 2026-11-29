@@ -1,5 +1,5 @@
 import { browser, type Browser } from 'wxt/browser';
-import { fetchHttp, resolveSubs, type Franchise } from '@/lib/autosubs';
+import { downloadSubs, fetchHttp, resolveSubs, type Franchise } from '@/lib/autosubs';
 import { MIN_CONFIDENCE } from '@/lib/sync';
 import { loadTokenizer, type Morph } from '@/lib/tokenizer';
 import { groupWords, type WordGroup } from '@/lib/words';
@@ -32,6 +32,7 @@ import {
   PREPARE_AHEAD_KEY,
   SERVER_URL,
   autoKey,
+  filePickKey,
   fileKeyFor,
   formatOffset,
   roundOffset,
@@ -231,6 +232,7 @@ async function setSubs(
 
 const HANDLED = new Set<string | undefined>([
   'load-subs',
+  'pick-file',
   'get-subs',
   'page-episode',
   'video-found',
@@ -377,7 +379,8 @@ async function autoLoad(tabId: number, force: boolean): Promise<void> {
   {
     await status({ state: 'searching', message: `Looking up ${info.title} ep ${info.episode}…` });
     const apiKey = (await browser.storage.local.get(JIMAKU_KEY))[JIMAKU_KEY] as string | undefined;
-    const res = await resolveSubs(fetchHttp, apiKey, info, franchiseCache);
+    const prefer = (await browser.storage.local.get(filePickKey(key)))[filePickKey(key)] as string | undefined;
+    const res = await resolveSubs(fetchHttp, apiKey, info, franchiseCache, prefer);
 
     const now = (await session.get(pageKey(tabId)))[pageKey(tabId)] as EpisodeInfo | undefined;
     // Drop the result only if another episode is open now. A reload mid-lookup clears the
@@ -385,21 +388,80 @@ async function autoLoad(tabId: number, force: boolean): Promise<void> {
     if (now && episodeKey(now) !== key) return;
     if ((await session.get(pageTrackKey(tabId)))[pageTrackKey(tabId)]) return; // the page's own track won
     if (res.ok) {
-      // New file for this show: start from the offset used on its last episode.
-      const fileKey = fileKeyFor(res.fileName, res.cues);
-      const local = await browser.storage.local.get([offsetKey(fileKey), showOffsetKey(res.anilistId)]);
-      const inherited =
-        local[offsetKey(fileKey)] === undefined ? (local[showOffsetKey(res.anilistId)] as number | undefined) : undefined;
-      if (inherited !== undefined) await browser.storage.local.set({ [offsetKey(fileKey)]: inherited });
-      await setSubs(tabId, res.fileName, res.cues, { episodeKey: key, anilistId: res.anilistId });
-      const note = inherited ? ` (offset ${formatOffset(inherited)} from your last episode)` : '';
-      await status({ state: 'loaded', message: `Loaded ${res.show} from Jimaku${note}` });
+      const note = await useJimakuFile(tabId, key, res.fileName, res.cues, res.anilistId, true);
+      await status({
+        state: 'loaded',
+        message: `Loaded ${res.show} from Jimaku${note}`,
+        ...(res.files.length > 1 ? { files: res.files, chosen: res.fileUrl } : {}),
+      });
       void maybeAutoSync(tabId);
     } else if (res.state === 'not-found') {
       await startLive(tabId, info, key, res.anilistId, res.message, status);
     } else {
       await status({ state: res.state, message: res.message });
     }
+  }
+}
+
+/**
+ * Shows a Jimaku file on the tab. With `inheritShow`, a new file for this show starts from the offset
+ * used on its last episode. Returns the note to append to the status message.
+ */
+async function useJimakuFile(
+  tabId: number,
+  episodeKey: string,
+  fileName: string,
+  cues: Cue[],
+  anilistId: number | undefined,
+  inheritShow: boolean,
+): Promise<string> {
+  const fileKey = fileKeyFor(fileName, cues);
+  let inherited: number | undefined;
+  if (inheritShow && anilistId !== undefined) {
+    const local = await browser.storage.local.get([offsetKey(fileKey), showOffsetKey(anilistId)]);
+    if (local[offsetKey(fileKey)] === undefined) inherited = local[showOffsetKey(anilistId)] as number | undefined;
+    if (inherited !== undefined) await browser.storage.local.set({ [offsetKey(fileKey)]: inherited });
+  }
+  await setSubs(tabId, fileName, cues, { episodeKey, anilistId });
+  return inherited ? ` (offset ${formatOffset(inherited)} from your last episode)` : '';
+}
+
+/**
+ * Switches to another Jimaku file for the loaded episode and remembers the choice. Only replaces
+ * subtitles this episode's lookup loaded (never a manual file, the page's track or live lines).
+ */
+async function switchJimakuFile(tabId: number, url: string): Promise<void> {
+  const s = await session.get([autoKey(tabId), tabKey(tabId)]);
+  const status = s[autoKey(tabId)] as AutoStatus | undefined;
+  const subs = s[tabKey(tabId)] as SubsState | undefined;
+  const file = status?.files?.find((f) => f.url === url);
+  if (!status || status.state !== 'loaded' || !file || url === status.chosen) return;
+  if (!subs || subs.episodeKey !== status.key || subs.live || subs.pageTrack) return;
+  const apiKey = (await browser.storage.local.get(JIMAKU_KEY))[JIMAKU_KEY] as string | undefined;
+  if (!apiKey) {
+    await session.set({ [autoKey(tabId)]: { ...status, at: Date.now(), message: 'Add your Jimaku API key in Settings.' } });
+    return;
+  }
+  const res = await downloadSubs(fetchHttp, apiKey, file);
+  // Drop it if something else took the tab meanwhile: another episode, your own file, the page's track.
+  const now = await session.get([autoKey(tabId), tabKey(tabId), pageKey(tabId), pageTrackKey(tabId)]);
+  const current = now[autoKey(tabId)] as AutoStatus | undefined;
+  const page = now[pageKey(tabId)] as EpisodeInfo | undefined;
+  const shown = now[tabKey(tabId)] as SubsState | undefined;
+  if (!current || current.key !== status.key || (page && episodeKey(page) !== status.key)) return;
+  if (now[pageTrackKey(tabId)] || shown?.fileKey !== subs.fileKey) return;
+  if (res.ok) {
+    // No show offset: it most likely came from this episode's other file, timed differently.
+    const note = await useJimakuFile(tabId, status.key, file.name, res.cues, subs.anilistId, false);
+    await browser.storage.local.set({ [filePickKey(status.key)]: url });
+    await session.set({
+      [autoKey(tabId)]: { ...current, at: Date.now(), chosen: url, message: `Loaded ${file.name} from Jimaku${note}` },
+    });
+    void maybeAutoSync(tabId);
+  } else {
+    await session.set({
+      [autoKey(tabId)]: { ...current, at: Date.now(), message: `Couldn't load ${file.name}: ${res.message}` },
+    });
   }
 }
 
@@ -830,8 +892,21 @@ async function handle(
     case 'load-subs': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'Not allowed' } satisfies LoadResult;
       const state = await setSubs(msg.tabId, msg.fileName, msg.cues);
+      // Your own file replaces the Jimaku one: its file list no longer applies.
+      const auto = (await session.get(autoKey(msg.tabId)))[autoKey(msg.tabId)] as AutoStatus | undefined;
+      if (auto?.files) {
+        const { files: _files, chosen: _chosen, ...rest } = auto;
+        await session.set({ [autoKey(msg.tabId)]: rest });
+      }
       void maybeAutoSync(msg.tabId);
       return { ok: true, count: state.cues.length, fileKey: state.fileKey } satisfies LoadResult;
+    }
+    case 'pick-file': {
+      if (!fromExtensionPage(sender)) return null;
+      const next = (queues.get(msg.tabId) ?? Promise.resolve()).then(() => switchJimakuFile(msg.tabId, msg.url));
+      queues.set(msg.tabId, next.catch(() => {}));
+      await next;
+      return null;
     }
     case 'get-subs': {
       const tabId = msg.tabId ?? senderTab;

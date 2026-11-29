@@ -1,4 +1,5 @@
 import type { SavedCard } from './cards';
+import type { JimakuFile } from './autosubs';
 import type { CompareStats, HypLine } from './compare';
 import type { Cue } from './cue';
 import type { EpisodeInfo } from './episode';
@@ -29,6 +30,10 @@ export interface AutoStatus {
   message: string;
   /** When it was set (ms); a "not found" goes stale so new uploads get picked up. */
   at?: number;
+  /** Jimaku files for this episode, best first; set only when there was more than one to choose from. */
+  files?: JimakuFile[];
+  /** URL of the file in `files` that is loaded now. */
+  chosen?: string;
 }
 
 /** Re-check Jimaku for an episode it didn't have after this long. */
@@ -36,6 +41,8 @@ export const NOT_FOUND_RETRY_MS = 30 * 60 * 1000;
 
 export type ExtRequest =
   | { type: 'load-subs'; tabId: number; fileName: string; cues: Cue[] }
+  /** Popup → background: load another of the episode's Jimaku files (a URL from AutoStatus.files). */
+  | { type: 'pick-file'; tabId: number; url: string }
   | { type: 'get-subs'; tabId?: number }
   | { type: 'page-episode'; info: EpisodeInfo | null; title: string }
   | { type: 'video-found' }
@@ -119,6 +126,8 @@ export const roundOffset = (s: number) => Math.round(s * 10) / 10 || 0;
 export const formatOffset = (s: number) => `${s < 0 ? '-' : '+'}${Math.abs(s).toFixed(1)}s`;
 
 export const autoKey = (tabId: number) => `auto:${tabId}`;
+/** The Jimaku file you picked for an episode (storage.local, by episodeKey): loaded first next time. */
+export const filePickKey = (episodeKey: string) => `filePick:${episodeKey}`;
 export const JIMAKU_KEY = 'jimakuKey';
 
 /** On/off switches (storage.local): everything, or per site (hostname of the page, not the player). */
