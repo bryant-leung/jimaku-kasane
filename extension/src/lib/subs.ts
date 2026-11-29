@@ -40,6 +40,10 @@ export type ExtRequest =
   | { type: 'page-episode'; info: EpisodeInfo | null; title: string }
   | { type: 'video-found' }
   | { type: 'retry-auto'; tabId: number }
+  /** Popup → background: let auto-sync manage this tab's file again after you set it yourself. */
+  | { type: 'auto-sync-resume'; tabId: number }
+  /** Popup → background: put the offset back to `to` (undo a change in the log); pauses auto-sync. */
+  | { type: 'sync-undo'; tabId: number; to: number }
   | { type: 'sync-start'; tabId: number; streamId: string }
   | { type: 'prep-stop'; tabId: number }
   /** Content → background: split a line into dictionary words / look up the word at `start`. */
@@ -307,6 +311,57 @@ export interface SyncStatus {
   auto?: boolean;
 }
 export const syncKey = (tabId: number) => `sync:${tabId}`;
+
+/** Set (storage.local) when you set a file's timing yourself: auto-sync leaves that file alone. */
+export const autoOffKey = (fileKey: string) => `autoOff:${fileKey}`;
+
+/** A timing change made for you, shown in the popup with Undo (storage.session, oldest first). */
+export interface SyncLogEntry {
+  fileKey: string;
+  /** ms since epoch */
+  at: number;
+  from: number;
+  to: number;
+  why: 'auto' | 're-check' | 'cut' | 'piece' | 'button';
+  confidence?: number;
+  needed?: number;
+  /** Video time a cut starts (why = 'cut'). */
+  cutAt?: number;
+}
+export const syncLogKey = (tabId: number) => `syncLog:${tabId}`;
+export const SYNC_LOG_MAX = 8;
+
+/** The log with `entry` added, keeping the newest SYNC_LOG_MAX. */
+export function appendSyncLog(log: readonly SyncLogEntry[] | undefined, entry: SyncLogEntry): SyncLogEntry[] {
+  return [...(log ?? []), entry].slice(-SYNC_LOG_MAX);
+}
+
+/**
+ * How sure a sync answer is, in words: its confidence against the bar it had to clear (twice the
+ * bar or more: sure; over it: fairly sure). Null when there's nothing to judge (e.g. a switch to
+ * the offset of another part of the episode).
+ */
+export function confidenceLabel(confidence: number | undefined, needed: number | undefined): string | null {
+  if (confidence === undefined || needed === undefined || needed <= 0 || confidence <= 0) return null;
+  const r = confidence / needed;
+  return r >= 2 ? 'sure' : r >= 1 ? 'fairly sure' : 'unsure';
+}
+
+const WHY_LABEL: Record<SyncLogEntry['why'], string> = {
+  auto: 'Auto-sync',
+  're-check': 'Re-check',
+  cut: 'Cut found',
+  piece: 'Part of the episode',
+  button: 'Sync button',
+};
+
+/** One line for the popup's log, e.g. "Re-check: +0.4s → +3.1s (sure)". */
+export function describeChange(e: SyncLogEntry): string {
+  const sure = confidenceLabel(e.confidence, e.needed);
+  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const where = e.cutAt !== undefined ? ` from ${clock(e.cutAt)}` : '';
+  return `${WHY_LABEL[e.why]}: ${formatOffset(e.from)} → ${formatOffset(e.to)}${where}${sure ? ` (${sure})` : ''}`;
+}
 
 /** Compare mode (storage.session): Whisper's lines for the loaded file and the running score. */
 export interface CompareState {

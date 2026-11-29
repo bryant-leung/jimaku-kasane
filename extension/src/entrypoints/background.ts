@@ -40,6 +40,10 @@ import {
   showOffsetKey,
   syncKey,
   syncedKey,
+  autoOffKey,
+  appendSyncLog,
+  syncLogKey,
+  type SyncLogEntry,
   LIVE_DRAFTS_KEY,
   syncedShowKey,
   SYNC_BIAS_KEY,
@@ -235,6 +239,8 @@ const HANDLED = new Set<string | undefined>([
   'page-episode',
   'video-found',
   'retry-auto',
+  'auto-sync-resume',
+  'sync-undo',
   'sync-start',
   'sync-result',
   'auto-sync-result',
@@ -417,7 +423,6 @@ const syncStatus = (tabId: number, st: SyncStatus) => session.set({ [syncKey(tab
 
 /** Tabs with an automatic sync running (offscreen page must stay open for them). */
 const autoSessions = new Map<number, string>();
-const autoOffKey = (fileKey: string) => `autoOff:${fileKey}`;
 
 /** Stops the tab's auto-sync session (listening and re-checks). */
 async function stopAutoSession(tabId: number): Promise<void> {
@@ -438,6 +443,13 @@ async function cancelAutoSync(tabId: number): Promise<void> {
   await browser.storage.local.set({ [autoOffKey(fileKey)]: true });
   await stopAutoSession(tabId);
 }
+/** Adds a timing change made for you to the tab's log (the popup lists it with Undo). */
+async function logSync(tabId: number, entry: SyncLogEntry): Promise<void> {
+  const key = syncLogKey(tabId);
+  const log = (await session.get(key))[key] as SyncLogEntry[] | undefined;
+  await session.set({ [key]: appendSyncLog(log, entry) });
+}
+
 /** Auto-sync results within this of the current offset leave it unchanged. */
 const ALREADY_MATCHES_S = 0.25;
 
@@ -790,6 +802,17 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
             ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
             : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
     await syncStatus(msg.tabId, { state: 'done', message });
+    if (offset !== current) {
+      await logSync(msg.tabId, {
+        fileKey: state.fileKey,
+        at: Date.now(),
+        from: current,
+        to: offset,
+        why: msg.cutAt !== undefined ? 'cut' : msg.piece ? 'piece' : msg.refined ? 're-check' : 'auto',
+        ...(msg.piece ? {} : { confidence: msg.result.confidence, needed: msg.result.needed }),
+        ...(msg.cutAt !== undefined ? { cutAt: msg.cutAt } : {}),
+      });
+    }
     return;
   }
   const why = msg.error === 'silent' ? ' (no sound from the video; try the Auto-sync button)' : '';
@@ -805,8 +828,21 @@ async function finishSync(msg: Extract<SyncMessage, { type: 'sync-result' }>): P
   const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
   const { offset, speechSeconds, bestGuess, confidence } = msg.result;
   if (state && offset !== null) {
+    const key = offsetKey(state.fileKey);
+    const before = ((await browser.storage.local.get(key))[key] as number | undefined) ?? 0;
     // synced:<file> marks this as a sync (not your own nudge), so auto-sync goes on re-checking it.
     await browser.storage.local.set({ ...offsetWrites(state, offset), [syncedKey(state.fileKey)]: offset });
+    if (offset !== before) {
+      await logSync(msg.tabId, {
+        fileKey: state.fileKey,
+        at: Date.now(),
+        from: before,
+        to: offset,
+        why: 'button',
+        confidence: msg.result.confidence,
+        needed: msg.result.needed ?? MIN_CONFIDENCE,
+      });
+    }
     const how = msg.mode === 'energy' ? ' (loudness fallback)' : '';
     await syncStatus(msg.tabId, { state: 'done', message: `Synced: offset ${formatOffset(offset)}${how}` });
     void maybeAutoSync(msg.tabId, offset); // keep checking it on more audio (e.g. it heard the opening song)
@@ -1151,6 +1187,28 @@ async function handle(
       void maybeAutoLoad(msg.tabId, true);
       return null;
     }
+    case 'auto-sync-resume': {
+      if (!fromExtensionPage(sender)) return null;
+      const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
+      if (!state) return null;
+      await browser.storage.local.remove(autoOffKey(state.fileKey));
+      await syncStatus(msg.tabId, { state: 'done', message: 'Auto-sync resumed: it checks the timing again as you watch.' });
+      void maybeAutoSync(msg.tabId);
+      return null;
+    }
+    case 'sync-undo': {
+      if (!fromExtensionPage(sender)) return null;
+      const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
+      if (!state) return null;
+      // Undoing is setting it yourself: auto-sync stops, so it can't make the same change again.
+      await stopAutoSession(msg.tabId);
+      await browser.storage.local.set({ ...offsetWrites(state, msg.to), [autoOffKey(state.fileKey)]: true });
+      await syncStatus(msg.tabId, {
+        state: 'done',
+        message: `Undone: offset ${formatOffset(msg.to)}. Auto-sync is paused for this file (Resume auto-sync to hand it back).`,
+      });
+      return null;
+    }
     default:
       return null;
   }
@@ -1253,7 +1311,15 @@ export default defineBackground(() => {
     void stopAutoSession(tabId); // nobody is watching it any more
     recentFrames.delete(tabId);
     videoRects.delete(tabId);
-    void session.remove([tabKey(tabId), pageKey(tabId), videoKey(tabId), autoKey(tabId), titleKey(tabId), urlKey(tabId)]);
+    void session.remove([
+      tabKey(tabId),
+      pageKey(tabId),
+      videoKey(tabId),
+      autoKey(tabId),
+      titleKey(tabId),
+      urlKey(tabId),
+      syncLogKey(tabId),
+    ]);
     void (async () => {
       const prep = await prepOf(tabId);
       if (prep) await stopPrep(prep.viewer, true); // you closed the minimized copy
