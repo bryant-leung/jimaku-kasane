@@ -172,6 +172,13 @@ const SIGNS_ONLY = /\b(?:signs?|songs?|forced|karaoke|kfx)\b/i;
 const FULL_DIALOGUE = /\b(?:full|dialog(?:ue)?)\b/i;
 const OTHER_LANG_END = /[._ \-[(](?:en|eng|english|zh|chs|cht|chi|ko|kor)[\])]?\.(?:srt|ass|ssa)$/i;
 const OTHER_LANG_TAG = /[[(](?:en|eng|english|chs|cht|chi|kor)[\])]/i;
+// Japanese + another language in one file (JP&CHS, ja+zh, 简日, 日英, bilingual): the learner wants Japanese only.
+const LANG = '(?:jp|jpn|ja|jap)';
+const OTHER = '(?:zh|chs|cht|chi|cn|en|eng|ko|kor)';
+const BILINGUAL = new RegExp(
+  `bilingual|dual[-_. ]?(?:sub|lang)|[双雙]语|[簡简繁][日中]|[日中][簡简繁中英韓韩]|[英韓韩][日]|(?<![a-z])${LANG}\\s*[&+_/,-]\\s*${OTHER}(?![a-z])|(?<![a-z])${OTHER}\\s*[&+_/,-]\\s*${LANG}(?![a-z])`,
+  'i',
+);
 const RANGE = /(?<![\dA-Za-z.])(\d+)(?:-|\s*[~～]\s*)(\d+)(?![\dA-Za-z])/g;
 
 const fileFormat = (name: string) => (/\.srt$/i.test(name) ? 0 : /\.(ass|ssa)$/i.test(name) ? 1 : 9);
@@ -193,10 +200,10 @@ function fileEpisode(name: string): number | undefined {
   return last ? Number(last[1]) : undefined;
 }
 
-/** Signs/songs-only, another language or a whole-batch file: unlikely to be the dialogue we want. */
+/** Signs/songs-only, another language (or Japanese mixed with it) or a whole-batch file: unlikely to be the dialogue we want. */
 function suspectName(name: string): boolean {
   if (SIGNS_ONLY.test(name) && !FULL_DIALOGUE.test(name)) return true;
-  return OTHER_LANG_END.test(name) || OTHER_LANG_TAG.test(name) || isBatch(name);
+  return OTHER_LANG_END.test(name) || OTHER_LANG_TAG.test(name) || BILINGUAL.test(name) || isBatch(name);
 }
 
 /**
