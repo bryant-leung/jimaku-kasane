@@ -330,13 +330,14 @@ export default defineContentScript({
       const f = frame.getBoundingClientRect();
       reportRect({ x: d.x + f.left + frame.clientLeft, y: d.y + f.top + frame.clientTop, w: d.w, h: d.h });
     });
-    setInterval(() => {
+    const sendRect = () => {
       const v = overlay.attachedVideo;
       if (!active || !state || !v || document.hidden) return;
       if (document.fullscreenElement) return reportRect(null);
       const r = v.getBoundingClientRect();
       reportRect({ x: r.left, y: r.top, w: r.width, h: r.height });
-    }, 1000);
+    };
+    setInterval(sendRect, 1000);
 
     // Study notebook: once a finished line has been on screen ~1 s (so the English hardsub is up
     // too), the background logs its hard words with a screenshot. Each line once per file.
@@ -492,6 +493,7 @@ export default defineContentScript({
     // --- subtitles + offset ---
     const applyState = async (next: SubsState | null) => {
       state = next;
+      sendRect(); // at once: the first line's screenshot can come before the next 1 s report
       overlay.setCues(state?.cues ?? null, state?.live ? LIVE_MAX_LINES : undefined);
       offset = 0;
       if (state) {

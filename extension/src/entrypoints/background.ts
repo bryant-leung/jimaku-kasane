@@ -415,13 +415,36 @@ async function ensureOffscreen(): Promise<void> {
 
 const syncStatus = (tabId: number, st: SyncStatus) => session.set({ [syncKey(tabId)]: st });
 
-/** Tabs with an automatic sync running (offscreen page must stay open for them). */
+/**
+ * Tabs with an automatic sync running (offscreen page must stay open for them). Mirrored in
+ * storage.session (`autoSync:<tab>`), so a restarted service worker still knows them: the offscreen
+ * page outlives it, and its results, a nudge's cancel and tab close must still reach the session.
+ */
 const autoSessions = new Map<number, string>();
+const autoSessionKey = (tabId: number) => `autoSync:${tabId}`;
+const autoSessionsReady = session
+  .get(null)
+  .then((all) => {
+    for (const [k, v] of Object.entries(all)) {
+      const m = /^autoSync:(\d+)$/.exec(k);
+      if (m && typeof v === 'string' && !autoSessions.has(Number(m[1]))) autoSessions.set(Number(m[1]), v);
+    }
+  })
+  .catch(() => {});
+function setAutoSession(tabId: number, fileKey: string): void {
+  autoSessions.set(tabId, fileKey);
+  void session.set({ [autoSessionKey(tabId)]: fileKey });
+}
+function deleteAutoSession(tabId: number): boolean {
+  if (!autoSessions.delete(tabId)) return false;
+  void session.remove(autoSessionKey(tabId));
+  return true;
+}
 const autoOffKey = (fileKey: string) => `autoOff:${fileKey}`;
 
 /** Stops the tab's auto-sync session (listening and re-checks). */
 async function stopAutoSession(tabId: number): Promise<void> {
-  if (!autoSessions.delete(tabId)) return;
+  if (!deleteAutoSession(tabId)) return;
   await browser.runtime.sendMessage({ type: 'auto-sync-cancel', tabId } satisfies AutoSyncMessage).catch(() => {});
   if (!(await compareOf(tabId))) {
     await browser.tabs.sendMessage(tabId, { type: 'auto-listen-stop', tabId } satisfies AutoSyncMessage).catch(() => {});
@@ -451,18 +474,28 @@ async function maybeAutoSync(tabId: number, current?: number): Promise<void> {
   // the background copy can be offset (it may play another source of the episode), so sync those.
   if (!state) return;
   if (autoSessions.get(tabId) === state.fileKey) {
-    // Already running (e.g. the page reloaded): make sure the page is sending audio again.
+    // Already running (e.g. the page reloaded): the reloaded page is a new audio source, so the
+    // session forgets the old one, and the page is asked to send audio again.
+    await browser.runtime.sendMessage({ type: 'auto-sync-relisten', tabId } satisfies AutoSyncMessage).catch(() => {});
     await browser.tabs
       .sendMessage(tabId, { type: 'auto-listen-start', tabId, fileKey: state.fileKey } satisfies AutoSyncMessage)
       .catch(() => {});
     return;
   }
-  if ((await browser.storage.local.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)]) return; // you set it yourself
-  if (state.pageTrack) return; // official track for this very stream: already in time
-  if (state.live && !(await prepForViewer(tabId))) return;
-  if (state.live && state.cues.length < PREPARED_LINES_BEFORE_SYNC) return;
+  // Another file's session (a new episode in this tab) stops, whatever happens next.
+  if (autoSessions.has(tabId)) await stopAutoSession(tabId);
+  // Registered before the checks below, so a nudge while they run finds it and pauses it.
+  setAutoSession(tabId, state.fileKey);
+  const skip =
+    !!(await browser.storage.local.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)] || // you set it yourself
+    !!state.pageTrack || // official track for this very stream: already in time
+    (state.live && !(await prepForViewer(tabId))) ||
+    (state.live && state.cues.length < PREPARED_LINES_BEFORE_SYNC);
+  if (skip || autoSessions.get(tabId) !== state.fileKey) {
+    if (autoSessions.get(tabId) === state.fileKey) deleteAutoSession(tabId);
+    return;
+  }
   await ensureOffscreen();
-  autoSessions.set(tabId, state.fileKey);
   const showKey = state.anilistId !== undefined ? showOffsetKey(state.anilistId) : undefined;
   const key = offsetKey(state.fileKey);
   const stored = await browser.storage.local.get([
@@ -479,6 +512,7 @@ async function maybeAutoSync(tabId: number, current?: number): Promise<void> {
   // Synced before (e.g. a reload): re-check the offset in place rather than search from scratch.
   const synced = stored[syncedKey(state.fileKey)] !== undefined;
   const inPlace = current ?? (synced ? ((stored[key] as number | undefined) ?? 0) - bias : undefined);
+  if (autoSessions.get(tabId) !== state.fileKey) return; // paused (a nudge) or replaced meanwhile
   await browser.runtime.sendMessage({
     type: 'auto-sync-begin',
     tabId,
@@ -750,14 +784,20 @@ function addCompareLines(tabId: number, fileKey: string, cues: (Cue & { raw?: st
 }
 
 async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-result' }>): Promise<void> {
-  if (autoSessions.get(msg.tabId) !== msg.fileKey) return; // cancelled or replaced meanwhile
-  if (!msg.keep) autoSessions.delete(msg.tabId);
-  if (!msg.keep && !(await compareOf(msg.tabId))) {
-    // (Compare mode keeps listening to the same audio.)
-    await browser.tabs.sendMessage(msg.tabId, { type: 'auto-listen-stop', tabId: msg.tabId } satisfies AutoSyncMessage).catch(() => {});
-  }
+  const ours = () => autoSessions.get(msg.tabId) === msg.fileKey; // not cancelled or replaced meanwhile
+  if (!ours()) return;
+  // The offscreen session ended with this answer: so does ours (after the answer is written, so a
+  // nudge meanwhile still finds the session and wins).
+  const end = async () => {
+    if (msg.keep || !ours()) return;
+    deleteAutoSession(msg.tabId);
+    if (!(await compareOf(msg.tabId))) {
+      // (Compare mode keeps listening to the same audio.)
+      await browser.tabs.sendMessage(msg.tabId, { type: 'auto-listen-stop', tabId: msg.tabId } satisfies AutoSyncMessage).catch(() => {});
+    }
+  };
   const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
-  if (!state || state.fileKey !== msg.fileKey) return; // subtitles changed meanwhile
+  if (!state || state.fileKey !== msg.fileKey) return end(); // subtitles changed meanwhile
   const key = offsetKey(state.fileKey);
   const current = ((await browser.storage.local.get(key))[key] as number | undefined) ?? 0;
   const found = msg.result.offset;
@@ -771,6 +811,7 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     // that is already right isn't moved.
     const matches = Math.abs(target - current) < ALREADY_MATCHES_S;
     const offset = matches ? current : target;
+    if (!ours()) return; // you nudged it while this was worked out: yours wins
     // synced:<file> keeps the raw speech offset, so later manual changes reveal your preference.
     await browser.storage.local.set({
       ...offsetWrites(state, offset),
@@ -790,18 +831,22 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
             ? `Auto-sync: timing already matches (offset ${formatOffset(offset)})${yours}`
             : `Auto-synced: offset ${formatOffset(offset)}${yours}${was}`;
     await syncStatus(msg.tabId, { state: 'done', message });
-    return;
+    return end();
   }
   const why = msg.error === 'silent' ? ' (no sound from the video; try the Auto-sync button)' : '';
   await syncStatus(msg.tabId, {
     state: 'failed',
     message: `Auto-sync couldn't confirm the timing${why}; keeping ${formatOffset(current)}. Use [ and ] if it's off.${msg.keep ? ' Still listening.' : ''}`,
   });
+  return end();
 }
 
 async function finishSync(msg: Extract<SyncMessage, { type: 'sync-result' }>): Promise<void> {
   await browser.tabs.sendMessage(msg.tabId, { type: 'sync-time-stop' } satisfies SyncMessage).catch(() => {});
-  if (autoSessions.size === 0) await browser.offscreen.closeDocument().catch(() => {});
+  // Close the offscreen page only if nothing else runs there (auto-sync, live transcription,
+  // compare, the prepared copy): it knows best.
+  const busy = await browser.runtime.sendMessage({ type: 'offscreen-busy' } satisfies AutoSyncMessage).catch(() => true);
+  if (autoSessions.size === 0 && busy === false) await browser.offscreen.closeDocument().catch(() => {});
   const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
   const { offset, speechSeconds, bestGuess, confidence } = msg.result;
   if (state && offset !== null) {
@@ -819,6 +864,7 @@ async function finishSync(msg: Extract<SyncMessage, { type: 'sync-result' }>): P
       : `No clear match (best guess ${bestGuess === null ? '?' : formatOffset(bestGuess)}, confidence ${confidence.toFixed(1)} of ${msg.result.needed ?? MIN_CONFIDENCE} needed). Set it with [ and ] instead.`;
   const diag = ` [${msg.mode ?? '?'}, ${msg.clocks ?? '?'} clock(s), ${msg.frames ?? '?'} audio frames, ${msg.samples ?? '?'} time samples, ${speechSeconds.toFixed(0)}s speech]`;
   await syncStatus(msg.tabId, { state: 'failed', message: message + diag });
+  if (state) void maybeAutoSync(msg.tabId); // the button stopped auto-sync: it carries on as before
 }
 
 async function handle(
@@ -826,6 +872,7 @@ async function handle(
   sender: Browser.runtime.MessageSender,
 ): Promise<unknown> {
   const senderTab = sender.tab?.id;
+  await autoSessionsReady; // after a service-worker restart: which tabs have auto-sync running
   switch (msg.type) {
     case 'load-subs': {
       if (!fromExtensionPage(sender)) return { ok: false, error: 'Not allowed' } satisfies LoadResult;
@@ -874,6 +921,8 @@ async function handle(
         return null;
       }
       await stopAutoSession(msg.tabId); // the button listens itself; auto-sync resumes from its answer
+      // Asking for a sync hands the timing back to auto-sync, even if you had set it yourself.
+      await browser.storage.local.remove(autoOffKey(state.fileKey));
       await ensureOffscreen();
       await syncStatus(msg.tabId, { state: 'listening', message: 'Listening… keep the episode playing (up to 60s).' });
       await browser.tabs
@@ -907,7 +956,7 @@ async function handle(
         return null;
       }
       if (senderTab === undefined || autoSessions.get(senderTab) !== msg.fileKey) return null;
-      autoSessions.delete(senderTab);
+      await stopAutoSession(senderTab); // the offscreen session and the page's capture too
       await syncStatus(senderTab, {
         state: 'failed',
         message: `Auto-sync can't read this player's audio (${msg.error}). Use the Auto-sync button instead.`,
@@ -1237,7 +1286,9 @@ export default defineBackground(() => {
       if (!key.startsWith('offset:') || typeof change.newValue !== 'number') continue;
       const fileKey = key.slice('offset:'.length);
       if (changes[syncedKey(fileKey)]) continue; // this write *is* the auto-sync
-      for (const [tabId, f] of autoSessions) if (f === fileKey) void cancelAutoSync(tabId);
+      void autoSessionsReady.then(() => {
+        for (const [tabId, f] of autoSessions) if (f === fileKey) void cancelAutoSync(tabId);
+      });
       void (biasQueue = biasQueue.then(async () => {
         const s = await browser.storage.local.get([syncedKey(fileKey), syncedShowKey(fileKey), BIAS_LOG_KEY]);
         const found = s[syncedKey(fileKey)];
@@ -1250,7 +1301,7 @@ export default defineBackground(() => {
     }
   });
   browser.tabs.onRemoved.addListener((tabId) => {
-    void stopAutoSession(tabId); // nobody is watching it any more
+    void autoSessionsReady.then(() => stopAutoSession(tabId)); // nobody is watching it any more
     recentFrames.delete(tabId);
     videoRects.delete(tabId);
     void session.remove([tabKey(tabId), pageKey(tabId), videoKey(tabId), autoKey(tabId), titleKey(tabId), urlKey(tabId)]);

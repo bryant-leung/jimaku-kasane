@@ -70,8 +70,12 @@ unit.describe('pieces', () => {
     expect(cut).toEqual([{ from: -Infinity, offset: 2 }, { from: 400, offset: 32 }]);
     expect(pieceAt(cut, 399.9)).toBe(0);
     expect(pieceAt(cut, 400)).toBe(1);
-    // A later cut found earlier replaces pieces after it.
-    expect(splitAt(cut, 300, 10)).toEqual([{ from: -Infinity, offset: 2 }, { from: 300, offset: 10 }]);
+    // A cut found earlier than one already known keeps that one (it used to drop it).
+    expect(splitAt(cut, 300, 10)).toEqual([
+      { from: -Infinity, offset: 2 },
+      { from: 300, offset: 10 },
+      { from: 400, offset: 32 },
+    ]);
   });
 });
 

@@ -188,6 +188,10 @@ export type AutoSyncMessage =
    */
   | { type: 'auto-sync-begin'; tabId: number; fileKey: string; cues: Cue[]; prior?: number; current?: number }
   | { type: 'auto-sync-cancel'; tabId: number }
+  /** Background → offscreen: the page reloaded, so its audio comes from a new source. */
+  | { type: 'auto-sync-relisten'; tabId: number }
+  /** Background → offscreen: anything running there (sync, transcription)? Answers a boolean. */
+  | { type: 'offscreen-busy' }
   | { type: 'auto-listen-start'; tabId: number; fileKey: string }
   | { type: 'auto-listen-stop'; tabId: number }
   /**

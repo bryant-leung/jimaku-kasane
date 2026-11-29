@@ -180,6 +180,7 @@ interface AutoSession {
 const sessions = new Map<number, AutoSession>();
 
 function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: string): void {
+  if (sessions.get(tabId) !== s) return; // replaced by a newer session: not this one's to end
   sessions.delete(tabId);
   void browser.runtime.sendMessage({
     type: 'auto-sync-result',
@@ -449,6 +450,15 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
     if (s && s.fileKey === msg.fileKey) s.cues = [...s.cues, ...msg.cues].sort((a, b) => a.start - b.start);
   }
   if (msg?.type === 'auto-sync-cancel') sessions.delete(msg.tabId);
+  if (msg?.type === 'auto-sync-relisten') {
+    const s = sessions.get(msg.tabId);
+    if (s) {
+      s.source = null; // the next source with sound is the reloaded page's video
+      s.silentHeard = 0;
+      s.lastT = null;
+      s.sinceSeek = 0;
+    }
+  }
   if (msg?.type === 'auto-sync-begin') {
     sessions.set(msg.tabId, {
       fileKey: msg.fileKey,
@@ -497,7 +507,11 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
   }
 });
 
-browser.runtime.onMessage.addListener((msg: SyncMessage | { type: 'vad-selftest' }, _sender, sendResponse) => {
+browser.runtime.onMessage.addListener((msg: SyncMessage | AutoSyncMessage | { type: 'vad-selftest' }, _sender, sendResponse) => {
+  if (msg?.type === 'offscreen-busy') {
+    sendResponse(sessions.size > 0 || live.size > 0);
+    return;
+  }
   if (msg?.type === 'vad-selftest') {
     // Proves the bundled runtime + model load under the extension's CSP (used by e2e tests).
     SileroVad.create(ort, MODEL_URL)

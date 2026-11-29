@@ -380,9 +380,12 @@ export function pieceAt(pieces: readonly OffsetPiece[], t: number): number {
   return i;
 }
 
-/** The pieces with a new one from `from` on (replacing any that started later). */
+/**
+ * The pieces with a new one from `from` on, until the next piece that was already there (a cut
+ * found earlier in the episode than one already known doesn't undo that one).
+ */
 export function splitAt(pieces: readonly OffsetPiece[], from: number, offset: number): OffsetPiece[] {
-  return [...pieces.filter((p) => p.from < from), { from, offset }];
+  return [...pieces.filter((p) => p.from !== from), { from, offset }].sort((a, b) => a.from - b.from);
 }
 
 /** Recent audio (since the last seek) checked on its own for a cut. */
