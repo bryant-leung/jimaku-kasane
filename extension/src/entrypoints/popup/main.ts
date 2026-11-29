@@ -19,7 +19,11 @@ import {
   ENABLED_KEY,
   JIMAKU_KEY,
   autoKey,
+  autoOffKey,
+  describeChange,
   formatOffset,
+  syncLogKey,
+  type SyncLogEntry,
   offsetKey,
   offsetWrites,
   roundOffset,
@@ -82,6 +86,8 @@ async function showState(state: SubsState | null): Promise<void> {
     offset = typeof stored[key] === 'number' ? stored[key] : 0;
   }
   showOffset();
+  void showSyncLog();
+  void showPaused();
 }
 
 async function setOffset(next: number): Promise<void> {
@@ -142,6 +148,42 @@ function showSync(status: SyncStatus | undefined): void {
   syncEl.textContent = status?.message ?? '';
   syncBtn.disabled = status?.state === 'listening' && !status.auto;
 }
+
+// --- Timing changes made for you (newest first, with Undo), and auto-sync paused by you ---
+const logBox = $<HTMLElement>('#sync-log');
+const logList = $<HTMLUListElement>('#sync-log-list');
+const resumeBtn = $<HTMLButtonElement>('#resume-auto');
+async function showSyncLog(): Promise<void> {
+  const tabId = await targetTabId();
+  if (tabId === undefined) return;
+  const log = ((await browser.storage.session.get(syncLogKey(tabId)))[syncLogKey(tabId)] ?? []) as SyncLogEntry[];
+  const mine = log.filter((e) => e.fileKey === fileKey).reverse();
+  logBox.hidden = mine.length === 0;
+  logList.replaceChildren(
+    ...mine.map((e) => {
+      const li = document.createElement('li');
+      const time = new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const undo = document.createElement('button');
+      undo.type = 'button';
+      undo.textContent = 'Undo';
+      undo.setAttribute('aria-label', `Undo: back to ${formatOffset(e.from)}`);
+      undo.addEventListener('click', () => void browser.runtime.sendMessage({ type: 'sync-undo', tabId, to: e.from } satisfies ExtRequest));
+      li.append(`${time} ${describeChange(e)} `, undo);
+      return li;
+    }),
+  );
+}
+async function showPaused(): Promise<void> {
+  resumeBtn.hidden = !fileKey || !(await browser.storage.local.get(autoOffKey(fileKey)))[autoOffKey(fileKey)];
+}
+resumeBtn.addEventListener('click', async () => {
+  const tabId = await targetTabId();
+  if (tabId !== undefined) await browser.runtime.sendMessage({ type: 'auto-sync-resume', tabId } satisfies ExtRequest);
+});
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && fileKey && changes[autoOffKey(fileKey)]) void showPaused();
+  if (area === 'session' && Object.keys(changes).some((k) => k.startsWith('syncLog:'))) void showSyncLog();
+});
 
 syncBtn.addEventListener('click', async () => {
   const tabId = await targetTabId();
