@@ -78,10 +78,11 @@ export interface Franchise {
 export async function findFranchise(http: Http, title: string): Promise<Franchise | null> {
   const found = await anilist<{ Page: { media: AniMedia[] } }>(
     http,
-    `query($s:String){Page(perPage:1){media(search:$s,type:ANIME){${FIELDS}}}}`,
+    `query($s:String){Page(perPage:5){media(search:$s,type:ANIME){${FIELDS}}}}`,
     { s: title },
   );
-  const hit = found.Page.media[0];
+  // A spin-off ONA can outrank the series ("Frieren: Beyond Journey's End"), so prefer a TV hit.
+  const hit = found.Page.media.find((m) => m.format === 'TV') ?? found.Page.media[0];
   if (!hit) return null;
 
   const cache = new Map<number, AniMedia>([[hit.id, hit]]);
@@ -191,7 +192,8 @@ const isBatch = (name: string) => [...name.matchAll(RANGE)].some((m) => Number(m
  */
 function fileEpisode(name: string): number | undefined {
   const base = name.replace(/\.(?:srt|ass|ssa)$/i, '');
-  const tagged = /(?:\bS\d{1,2}E|\bEP?|第)(\d{1,4})(?!\d)/i.exec(base);
+  // 第N話 is the broadcast number; "S06E01 第79話" restarts per season, so it wins.
+  const tagged = /第(\d{1,4})(?!\d)/.exec(base) ?? /(?:\bS\d{1,2}E|\bEP?)(\d{1,4})(?!\d)/i.exec(base);
   if (tagged) return Number(tagged[1]);
   const outside = base.replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ');
   const last = [...outside.matchAll(/(?<![\dA-Za-z])(\d{1,4})(?:v\d)?(?![\dA-Za-z])/g)].at(-1);
@@ -256,7 +258,11 @@ export async function findJimakuFile(
         `${JIMAKU_API}/entries/${entry.id}/files?episode=${candidate.episode}`,
         { headers },
       );
-      const ranked = rankFiles(files, candidate.episode);
+      // Jimaku's episode filter reads "S06E01"; a file that also says 第79話 is another episode.
+      const ranked = rankFiles(files, candidate.episode).filter((f) => {
+        const n = fileEpisode(f.name);
+        return n === undefined || n === candidate.episode;
+      });
       const file = ranked.find((f) => f.url === prefer) ?? ranked[0];
       if (file) return { file, files: ranked, entry, candidate };
     }

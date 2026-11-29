@@ -35,6 +35,7 @@ data/cache/
 test-results/
 playwright-report/
 playwright/.cache/
+e2e/live/report/
 
 # Tool output (graphify knowledge graph, coverage, TS build info)
 graphify-out/

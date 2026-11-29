@@ -2,7 +2,7 @@ import { test as base, chromium, type BrowserContext, type Frame, type Page, typ
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-const EXTENSION_PATH = path.resolve(import.meta.dirname, '../../extension/dist/chrome-mv3');
+export const EXTENSION_PATH = path.resolve(import.meta.dirname, '../../extension/dist/chrome-mv3');
 export const FIXTURES = import.meta.dirname;
 
 /** Fake origins served via page.route — no real streaming sites in tests. */
@@ -193,7 +193,7 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string; 
     await context.close();
   },
   extensionId: async ({ context }, use) => {
-    const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+    const sw = await extensionWorker(context);
     await use(new URL(sw.url()).host);
   },
 });
@@ -207,7 +207,7 @@ export const overlayIn = (target: Page | ReturnType<Page['frameLocator']>) =>
 /** Chrome tab id of `page`, read from the extension's service worker. */
 export async function tabIdOf(context: BrowserContext, page: Page): Promise<number> {
   await page.bringToFront();
-  const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const sw = await extensionWorker(context);
   return sw.evaluate(async () => {
     type Win = { state?: string; focused: boolean; tabs?: { id?: number; active: boolean }[] };
     const chrome = (globalThis as unknown as { chrome: { windows: { getAll(q: object): Promise<Win[]> } } }).chrome;
@@ -218,6 +218,22 @@ export async function tabIdOf(context: BrowserContext, page: Page): Promise<numb
     if (tab?.id === undefined) throw new Error('no active tab');
     return tab.id;
   });
+}
+
+/** This extension's service worker; an attached Chrome can also run other extensions' workers. */
+const SITE_WAKE = 'https://animepahe.pw/';
+export async function extensionWorker(context: BrowserContext) {
+  // Tests launch their own Chromium with only this extension; only a live run attaches to a real Chrome.
+  if (!process.env.LIVE_CDP) return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  for (;;) {
+    for (const w of context.serviceWorkers()) {
+      if (/^chrome-extension:/.test(w.url()) && (await w.evaluate(() => (globalThis as unknown as { chrome: { runtime: { getManifest(): { name: string } } } }).chrome.runtime.getManifest().name).catch(() => '')).startsWith('JimakuKasane')) return w;
+    }
+    // An idle MV3 worker isn't listed: a page the content script runs on wakes it.
+    const wake = await context.newPage();
+    wake.goto(SITE_WAKE).catch(() => {});
+    await context.waitForEvent('serviceworker', { timeout: 20_000 }).finally(() => wake.close().catch(() => {}));
+  }
 }
 
 /** Opens the popup as a page that controls `page`'s tab. */
@@ -249,7 +265,7 @@ export async function setTime(target: Page | Frame, seconds: number): Promise<vo
 
 /** Writes extension settings (chrome.storage.local) as if set in the popup. */
 export async function setLocal(context: BrowserContext, values: Record<string, unknown>): Promise<void> {
-  const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const sw = await extensionWorker(context);
   await sw.evaluate(async (v) => {
     const storage = (globalThis as unknown as { chrome: { storage: { local: { set(v: object): Promise<void> } } } })
       .chrome.storage.local;
@@ -259,7 +275,7 @@ export async function setLocal(context: BrowserContext, values: Record<string, u
 
 /** Saves a Jimaku API key as if entered in Settings. */
 export async function setJimakuKey(context: BrowserContext, key: string): Promise<void> {
-  const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const sw = await extensionWorker(context);
   await sw.evaluate(async (k) => {
     const storage = (globalThis as unknown as { chrome: { storage: { local: { set(v: object): Promise<void> } } } })
       .chrome.storage.local;
