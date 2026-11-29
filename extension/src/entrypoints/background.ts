@@ -445,10 +445,16 @@ async function cancelAutoSync(tabId: number): Promise<void> {
   await stopAutoSession(tabId);
 }
 /** Adds a timing change made for you to the tab's log (the popup lists it with Undo). */
-async function logSync(tabId: number, entry: SyncLogEntry): Promise<void> {
-  const key = syncLogKey(tabId);
-  const log = (await session.get(key))[key] as SyncLogEntry[] | undefined;
-  await session.set({ [key]: appendSyncLog(log, entry) });
+let syncLogQueue: Promise<void> = Promise.resolve();
+function logSync(tabId: number, entry: SyncLogEntry): Promise<void> {
+  // One at a time: two answers from one batch of audio must not drop each other's row.
+  const next = syncLogQueue.then(async () => {
+    const key = syncLogKey(tabId);
+    const log = (await session.get(key))[key] as SyncLogEntry[] | undefined;
+    await session.set({ [key]: appendSyncLog(log, entry) });
+  });
+  syncLogQueue = next.catch(() => {});
+  return next;
 }
 
 /** Auto-sync results within this of the current offset leave it unchanged. */
@@ -458,22 +464,22 @@ const ALREADY_MATCHES_S = 0.25;
  * Listens while the user watches: fixes the offset without a click, then keeps re-checking it for
  * the rest of the episode. `current`: a speech offset just found by the Sync button.
  */
-async function maybeAutoSync(tabId: number, current?: number): Promise<void> {
+async function maybeAutoSync(tabId: number, current?: number): Promise<boolean> {
   const state = (await session.get(tabKey(tabId)))[tabKey(tabId)] as SubsState | undefined;
   // Live transcription of your own tab is timed from that audio: nothing to sync. Lines prepared by
   // the background copy can be offset (it may play another source of the episode), so sync those.
-  if (!state) return;
+  if (!state) return false;
   if (autoSessions.get(tabId) === state.fileKey) {
     // Already running (e.g. the page reloaded): make sure the page is sending audio again.
     await browser.tabs
       .sendMessage(tabId, { type: 'auto-listen-start', tabId, fileKey: state.fileKey } satisfies AutoSyncMessage)
       .catch(() => {});
-    return;
+    return true;
   }
-  if ((await browser.storage.local.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)]) return; // you set it yourself
-  if (state.pageTrack) return; // official track for this very stream: already in time
-  if (state.live && !(await prepForViewer(tabId))) return;
-  if (state.live && state.cues.length < PREPARED_LINES_BEFORE_SYNC) return;
+  if ((await browser.storage.local.get(autoOffKey(state.fileKey)))[autoOffKey(state.fileKey)]) return false; // you set it yourself
+  if (state.pageTrack) return false; // official track for this very stream: already in time
+  if (state.live && !(await prepForViewer(tabId))) return false;
+  if (state.live && state.cues.length < PREPARED_LINES_BEFORE_SYNC) return false;
   await ensureOffscreen();
   autoSessions.set(tabId, state.fileKey);
   const showKey = state.anilistId !== undefined ? showOffsetKey(state.anilistId) : undefined;
@@ -506,6 +512,7 @@ async function maybeAutoSync(tabId: number, current?: number): Promise<void> {
   if (inPlace === undefined) {
     await syncStatus(tabId, { state: 'listening', message: 'Auto-sync: checking the timing while you watch…', auto: true });
   }
+  return true;
 }
 
 // --- Dictionary (built by scripts/build-dict.mjs): gzipped JSON buckets, loaded as needed ---
@@ -1200,8 +1207,13 @@ async function handle(
       const state = (await session.get(tabKey(msg.tabId)))[tabKey(msg.tabId)] as SubsState | undefined;
       if (!state) return null;
       await browser.storage.local.remove(autoOffKey(state.fileKey));
-      await syncStatus(msg.tabId, { state: 'done', message: 'Auto-sync resumed: it checks the timing again as you watch.' });
-      void maybeAutoSync(msg.tabId);
+      const running = await maybeAutoSync(msg.tabId);
+      await syncStatus(msg.tabId, {
+        state: running ? 'done' : 'failed',
+        message: running
+          ? 'Auto-sync resumed: it checks the timing again as you watch.'
+          : "Auto-sync can't check these lines now (the page's own track and live transcription of this tab are already in time).",
+      });
       return null;
     }
     case 'sync-undo': {
