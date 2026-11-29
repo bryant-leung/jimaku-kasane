@@ -144,14 +144,14 @@ Words likely to be new to you get a **faint dotted underline**; nothing else is 
 
 | Setting | Underlined |
 |---|---|
-| N3 | words scoring 50+ |
-| **N2 (default)** | words scoring 57+ |
-| N1 | words scoring 65+ (very rare) |
+| N3 | words on the N2 or N1 list |
+| **N2 (default)** | words on the N1 list |
+| N1 | only words on no list that contain a very hard kanji |
 | Off | nothing |
 
 Quality over quantity: a word's difficulty is its **JLPT level** from Jonathan Waller's published N5–N1 vocabulary lists (tanos.co.uk), not a score of our own. A word is marked when it sits on a list harder than your setting (or one level easier but written with a harder kanji); words on no list are marked only when they contain a kanji harder than your level.
-- The card and the notebook show the score with a band (easy, medium, hard, very hard) next to the JLPT level.
-- Words on no JLPT list built only from kanji you know (金賞) count for less: you can read them.
+- The card and the notebook show the JLPT level.
+- Words on no JLPT list built only from kanji you know (金賞) are not marked: you can read them.
 - **Never underlined:** pronouns and interjections (あたし, 俺, ごめん), one-character words, katakana loanwords (フレージング), names, particles, and anything in brackets: speaker labels （久美子） and readings after names 北宇治(きたうじ).
 
 The notebook uses the same rules with its own setting.

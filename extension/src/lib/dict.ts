@@ -196,9 +196,11 @@ export class Dictionary {
           const hit = await this.find(surface);
           const top = hit?.entries[0];
           const last = span[span.length - 1]!;
+          // An all-kana span only counts for a kana-written entry: そう|なん is not 遭難 (そうなん).
+          const kanaOk = /[㐀-鿿々]/.test(surface) || top?.k.length === 0;
           // Only the last group may be inflected: 上手く|ならない is not a form of 上手い.
-          if (top && (top.c === 1 || top.l > 0) && hit!.term.startsWith(surface.slice(0, surface.length - last.surface.length))) {
-            merged = { ...span[0]!, length: last.start + last.length - span[0]!.start, surface, base: '', reading: span.map((g) => g.reading).join(''), pos: last.pos };
+          if (top && kanaOk && (top.c === 1 || top.l > 0) && hit!.term.startsWith(surface.slice(0, surface.length - last.surface.length))) {
+            merged = { ...span[0]!, length: last.start + last.length - span[0]!.start, surface, base: hit!.term, reading: span.map((g) => g.reading).join(''), pos: last.pos };
             i = j + 1;
           }
         }

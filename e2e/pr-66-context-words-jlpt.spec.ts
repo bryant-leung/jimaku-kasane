@@ -38,6 +38,8 @@ unit.describe('context words and JLPT levels', () => {
     expect(await split('麗奈と久美子は先輩です')).toEqual(['麗奈', 'と', '久美子', 'は', '先輩', 'です']);
     expect(await split('いいんだ')).not.toContain('いいん'); // いい + the explaining ん
     expect(await split('そうなんだ')).not.toContain('そうなん');
+    expect(await split('えっ、そうなん？')).not.toContain('そうなん'); // not 遭難
+    expect(await split('上手くならない')).toEqual(['上手く', 'ならない']); // only the last piece may inflect
     expect(await split('今日は学校へ行く')).toEqual(['今日', 'は', '学校', 'へ', '行く']);
   });
 
@@ -46,6 +48,7 @@ unit.describe('context words and JLPT levels', () => {
     const m = await dict.lookupWord(g);
     expect(m.term).toBe('手に入れる');
     expect(m.partial).toBeUndefined();
+    expect(g.base).toBe('手に入れる'); // so other lines with 手に入れる match it
   });
 
   unit('difficulty is the JLPT list level, with no score of our own', async () => {
@@ -71,7 +74,7 @@ unit.describe('merge invariants on a corpus', () => {
     const files = ['e2e/fixtures/sample.srt', 'e2e/fixtures/sample.ass', 'e2e/fixtures/malformed.srt', ...readdirSync('e2e').filter((f) => f.endsWith('.ts')).map((f) => `e2e/${f}`)];
     const lines = new Set<string>();
     for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/[^\s'"`,\\]*[ぁ-んァ-ヶ一-龥][^'"`\\\n]*/g)) lines.add(m[0].trim());
-    for (const s of ['上手くならない', '食べさせられなかった', '', '   ', '。。。', 'ABC', '（久美子）今日は', '私は学生です', '猫が好き', 'ありがとうございます', '手に入れた手に入れる', '気をつけて！気をつけろ', '一生懸命頑張る', 'そうですね…']) lines.add(s);
+    for (const s of ['上手くならない', '食べさせられなかった', '', '   ', '。。。', 'ABC', '（久美子）今日は', '私は学生です', '猫が好き', 'ありがとうございます', '手に入れた手に入れる', '気をつけて！気をつけろ', '一生懸命頑張る', 'そうですね…', 'えっ、そうなん？']) lines.add(s);
     return [...lines];
   };
 
@@ -106,6 +109,7 @@ unit.describe('merge invariants on a corpus', () => {
         expect(m.partial, `${line}: ${g.surface}`).toBeUndefined();
         expect(m.entries.length, `${line}: ${g.surface}`).toBeGreaterThan(0);
         expect(m.entries[0]!.c === 1 || m.entries[0]!.l > 0, `${line}: ${g.surface}`).toBe(true);
+        if (!/[㐀-鿿々]/.test(g.surface)) expect(m.entries[0]!.k, `${line}: ${g.surface} is a kana homophone`).toHaveLength(0);
         console.log(`merge: ${raw.filter((r) => r.start >= g.start && r.start < g.start + g.length).map((r) => r.surface).join('|')} → ${g.surface} (${m.term})`);
       }
     }
