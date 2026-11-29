@@ -2,7 +2,9 @@
 
 Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for fixes, **minor** (1.1.0) for new features, **major** (2.0.0) when something you rely on changes in an incompatible way (e.g. the notebook's storage or the Anki note type).
 
-## Unreleased
+## 1.3.0 — 2026-11-29
+
+Timing that keeps itself right: auto-sync re-checks all episode, ignores opening and ending songs, follows cuts and seeks, logs its changes with Undo, and never overrides your own timing.
 
 ### Changed
 - The popup lists the timing changes made for you (auto-sync, re-checks, cuts, the Sync button) with how sure each was, each with Undo; Undo pauses auto-sync for the file, and "Resume auto-sync" hands it back (also after you nudge the timing yourself) (#58).
@@ -14,6 +16,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - When Jimaku has several subtitle files for an episode, the best one loads: signs- or songs-only tracks, other languages, whole-season batches and files far smaller than the rest come last, and the file named with the episode and the fuller one come first. The popup lists the others under "Jimaku file" to switch to, and the one you pick loads first the next time you open that episode (#59).
 
 ### Fixed
+- Steadier test suite: tests wait for the page to have the lines before pressing keys, screenshots tolerate JPEG noise, and pointer moves made before a video is attached count as possibly over it (#57, #60, #61, #63).
 - Auto-sync after a page reload hears the reloaded page (it ignored its audio as another video's) (#62).
 - Opening another file in the tab stops the previous file's auto-sync, also when the new file isn't auto-synced (#62).
 - Pressing Sync hands the timing back to auto-sync, even after you set it yourself, and auto-sync carries on when the button finds nothing (#62).
