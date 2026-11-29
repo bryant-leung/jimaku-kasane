@@ -4,7 +4,7 @@
  * auto-sync (also when the button finds nothing); the Sync button no longer closes the offscreen
  * page under other work; a cut found earlier than a known one keeps it.
  *
- * Run: npm run test:e2e -- e2e/pr-60-sync-audit.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-62-sync-audit.spec.ts
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
