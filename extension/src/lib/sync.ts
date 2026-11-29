@@ -293,6 +293,75 @@ export function refineStep(
   return { apply: null, pending: found };
 }
 
+/** Window for judging how unbroken the voice is around each moment. */
+const SONG_WINDOW_S = 20;
+/** Share of that window with voice above which it sounds like singing, not dialogue. */
+const SONG_VOICED_SHARE = 0.85;
+/** Unbroken voice must last this long to count as a song (openings and endings run ~90 s). */
+const SONG_MIN_S = 30;
+/** Longer than this is more likely rapid dialogue than one song: kept. */
+const SONG_MAX_S = 180;
+/** A song may run this much longer than the gap the subtitle file leaves for it. */
+const SONG_GAP_SLACK_S = 15;
+
+/** The longest stretch without a line (from 0 to the first line, or between lines), in seconds. */
+export function longestCueGap(cues: readonly Cue[]): number {
+  let gap = cues.length ? cues[0]!.start : 0;
+  let end = cues.length ? cues[0]!.end : 0;
+  for (const c of cues) {
+    gap = Math.max(gap, c.start - end);
+    end = Math.max(end, c.end);
+  }
+  return gap;
+}
+
+/**
+ * Removes stretches that sound like a song (voice almost without a break for 30 s or more) from a
+ * voice-probability mask. Dialogue pauses between lines; an opening or ending song doesn't, and
+ * subtitle files usually have no lines for it, so lining dialogue up against the singing is the
+ * most common wrong answer. Only songs that fit a gap the file leaves are removed: a file with
+ * lyric lines, or with rapid dialogue and no long gap, is left alone.
+ */
+export function maskSongs(
+  mask: { start: number; bins: Float32Array; speechAbove: number },
+  cues: readonly Cue[],
+): { start: number; bins: Float32Array; speechAbove: number } {
+  const gap = longestCueGap(cues);
+  if (gap < SONG_MIN_S) return mask;
+  const n = mask.bins.length;
+  const half = Math.round(SONG_WINDOW_S / BIN / 2);
+  const voiced = new Float64Array(n + 1);
+  const valid = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const v = mask.bins[i]!;
+    voiced[i + 1] = voiced[i]! + (!Number.isNaN(v) && v > mask.speechAbove ? 1 : 0);
+    valid[i + 1] = valid[i]! + (Number.isNaN(v) ? 0 : 1);
+  }
+  const singing = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - half);
+    const b = Math.min(n, i + half + 1);
+    const k = valid[b]! - valid[a]!;
+    // Only judge with most of a window heard, so the edges of what was heard aren't guessed at.
+    if (k >= half && (voiced[b]! - voiced[a]!) / k >= SONG_VOICED_SHARE) singing[i] = 1;
+  }
+  const bins = Float32Array.from(mask.bins);
+  const minRun = Math.round(SONG_MIN_S / BIN);
+  const maxRun = Math.round(Math.min(SONG_MAX_S, gap + SONG_GAP_SLACK_S) / BIN);
+  for (let i = 0; i < n; ) {
+    if (!singing[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < n && singing[j]) j++;
+    // The window centre trails the song's edges by up to half a window: take those too.
+    if (j - i >= minRun && j - i <= maxRun) bins.fill(Number.NaN, Math.max(0, i - half), Math.min(n, j + half));
+    i = j;
+  }
+  return { start: mask.start, bins, speechAbove: mask.speechAbove };
+}
+
 /** Aligns measurements already in video time (e.g. captured in the video's own frame). */
 export function alignPoints(
   points: { t: number; db: number }[],
@@ -300,7 +369,8 @@ export function alignPoints(
   mode: SyncMode = 'vad',
   prior?: number,
 ): SyncResult {
-  return bestOffset(speechMask(points, mode), cues, prior);
+  const mask = speechMask(points, mode);
+  return bestOffset(mode === 'vad' ? maskSongs(mask, cues) : mask, cues, prior);
 }
 
 export function computeSync(
@@ -309,5 +379,6 @@ export function computeSync(
   cues: readonly Cue[],
   mode: SyncMode = 'energy',
 ): SyncResult {
-  return bestOffset(speechMask(toVideoTime(frames, pickClock(samples).samples), mode), cues);
+  const mask = speechMask(toVideoTime(frames, pickClock(samples).samples), mode);
+  return bestOffset(mode === 'vad' ? maskSongs(mask, cues) : mask, cues);
 }
