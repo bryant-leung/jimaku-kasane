@@ -347,8 +347,9 @@ export default defineContentScript({
     document.addEventListener(
       'pointermove',
       (e) => {
+        // No video attached yet (subtitles still loading): it may be over the video once one is.
         const r = overlay.attachedVideo?.getBoundingClientRect();
-        if (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) pointerOverVideoAt = Date.now();
+        if (!r || (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) pointerOverVideoAt = Date.now();
       },
       { capture: true, passive: true },
     );
