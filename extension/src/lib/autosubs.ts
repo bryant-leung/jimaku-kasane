@@ -251,7 +251,11 @@ export async function findJimakuFile(
         `${JIMAKU_API}/entries/${entry.id}/files?episode=${candidate.episode}`,
         { headers },
       );
-      const ranked = rankFiles(files, candidate.episode);
+      // Jimaku's episode filter reads "S06E01"; a file that also says 第79話 is another episode.
+      const ranked = rankFiles(files, candidate.episode).filter((f) => {
+        const n = fileEpisode(f.name);
+        return n === undefined || n === candidate.episode;
+      });
       const file = ranked.find((f) => f.url === prefer) ?? ranked[0];
       if (file) return { file, files: ranked, entry, candidate };
     }

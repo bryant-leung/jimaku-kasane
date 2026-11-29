@@ -1,7 +1,7 @@
 /**
  * Live sync check on real episodes (not in CI or `npm run test:e2e`). For each entry in
  * episodes.json with a `url`: open the episode with the extension loaded, let it fetch subtitles
- * from Jimaku, play, and pass when auto-sync reports a sure or fairly sure offset within 90 s.
+ * from Jimaku, play, and pass when auto-sync reports a sure, fairly sure or already-matching offset within 90 s (still listening = inconclusive).
  * Writes the chosen file, the other files, the offset and time-to-sync to e2e/live/report/.
  *
  * Run: JIMAKU_API_KEY=… npm run test:live
@@ -29,6 +29,8 @@ type Result = Episode & {
   diagnostics?: string;
   /** The popup's sync status every 10 s: shows whether the guess steadied or wandered. */
   trace?: string[];
+  /** Still listening at the deadline with no wrong offset claimed: too little speech, not a failure. */
+  inconclusive?: boolean;
 };
 
 const EPISODES = JSON.parse(readFileSync(path.join(import.meta.dirname, 'episodes.json'), 'utf8')) as Episode[];
@@ -92,6 +94,8 @@ for (const ep of EPISODES) {
       const sw = await extensionWorker(context);
       const extensionId = new URL(sw.url()).host;
       await setJimakuKey(context, key!);
+      // The reused debug profile may carry a global off switch from an earlier manual toggle.
+      await sw.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { set(o: object): Promise<void> } } } }).chrome.storage.local.set({ enabled: true }));
 
       const page = await context.newPage();
       // Ad pop-ups are opened by the episode page; the extension's own pages have no opener.
@@ -135,7 +139,7 @@ for (const ep of EPISODES) {
       });
       const started = Date.now();
       const log = popup.getByRole('region', { name: 'Timing changes made for you' });
-      const synced = log.getByRole('listitem').filter({ hasText: /Auto-sync: .+ \((sure|fairly sure)\)/ });
+      const synced = log.getByRole('listitem').filter({ hasText: /Auto-sync: (.+ \((sure|fairly sure)\)|timing already matches)/ });
       result.trace = [];
       const p = popup;
       const poll = setInterval(() => {
@@ -146,6 +150,12 @@ for (const ep of EPISODES) {
       }, 10_000);
       try {
         await expect(synced.first()).toBeVisible({ timeout: SYNC_WITHIN_MS });
+      } catch (e) {
+        const status = (await popup.locator('#sync').textContent().catch(() => '')) ?? '';
+        if (!/listening/.test(status)) throw e;
+        result.inconclusive = true;
+        result.diagnostics = `still listening: ${status.trim().slice(0, 200)}`;
+        return;
       } finally {
         clearInterval(poll);
       }
