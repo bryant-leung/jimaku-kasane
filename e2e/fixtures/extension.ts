@@ -220,10 +220,11 @@ export async function tabIdOf(context: BrowserContext, page: Page): Promise<numb
   });
 }
 
-/** Opens the popup as a page that controls `page`'s tab. */
 /** This extension's service worker; an attached Chrome can also run other extensions' workers. */
 const SITE_WAKE = 'https://animepahe.pw/';
 export async function extensionWorker(context: BrowserContext) {
+  // Tests launch their own Chromium with only this extension; only a live run attaches to a real Chrome.
+  if (!process.env.LIVE_CDP) return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   for (;;) {
     for (const w of context.serviceWorkers()) {
       if (/^chrome-extension:/.test(w.url()) && (await w.evaluate(() => (globalThis as unknown as { chrome: { runtime: { getManifest(): { name: string } } } }).chrome.runtime.getManifest().name).catch(() => '')).startsWith('JimakuKasane')) return w;
@@ -235,6 +236,7 @@ export async function extensionWorker(context: BrowserContext) {
   }
 }
 
+/** Opens the popup as a page that controls `page`'s tab. */
 export async function openPopup(context: BrowserContext, extensionId: string, page: Page): Promise<Page> {
   const tabId = await tabIdOf(context, page);
   const popup = await context.newPage();
