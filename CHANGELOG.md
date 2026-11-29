@@ -2,6 +2,22 @@
 
 Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for fixes, **minor** (1.1.0) for new features, **major** (2.0.0) when something you rely on changes in an incompatible way (e.g. the notebook's storage or the Anki note type).
 
+## 1.4.0 — 2026-11-29
+
+Words are judged with the whole line, difficulty follows the published JLPT lists, and the Japanese-only subtitle file is picked by default.
+
+### Changed
+- A phrase the splitter cut in two is one clickable word when the line shows it is one dictionary word (手に入れる, 気をつけて, 仕方がない). Names, particles, the explaining ん and words that only look alike in kana (そう|なん is not 遭難) are never joined (#65).
+- Word difficulty is the JLPT level from the published N5–N1 lists, not a score of our own; the card, notebook sorting and the episode plan use the level. Old notebook entries keep their stored score, which is ignored (#65).
+- When Jimaku has several files, Japanese-only files come before ones that also hold Chinese or English (`[CHS, JPN]`, `JP&CHS`, `简日`, `日英`, bilingual); a bilingual file is still used when it is the only one (#66).
+
+### Fixed
+- Jimaku files named `第N話` match their episode, and a file that states another episode (`第79話`, `S06E01`) is dropped; a guessed number (a year, "Part 2") never drops a file (#67, #68).
+- Japanese words such as 一日中 are no longer read as Japanese plus Chinese when ranking Jimaku files (#68).
+
+### Development
+- `npm run test:live` checks sync on real episodes with a hand-launched Chrome; it is not part of CI or `npm run test:e2e` (#67).
+
 ## 1.3.0 — 2026-11-29
 
 Timing that keeps itself right: auto-sync re-checks all episode, ignores opening and ending songs, follows cuts and seeks, logs its changes with Undo, and never overrides your own timing.
