@@ -5,6 +5,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 ## Unreleased
 
 ### Changed
+- After a big seek (30 s or more), auto-sync checks the timing where you landed within about a minute, since the stretch you skipped may hold a cut; replaying lines changes nothing (#56).
 - Videos cut differently from the subtitle file (a recap, an ad break, a longer opening): auto-sync notices the timing change in the last 90 s of audio and keeps an offset per part of the episode, switching as you play or seek across the cut (#55).
 - Sync ignores opening and ending songs: a stretch of almost unbroken voice that fits a gap the subtitle file leaves (no lines for the song) is left out of the alignment, so dialogue isn't lined up against the singing. Files with lyric lines or rapid dialogue are left alone (#54).
 - Auto-sync keeps re-checking the timing for the whole episode on everything heard, and replaces it only when a different answer is found twice in a row; an answer fooled by the opening song is corrected once enough dialogue has played. The Sync button's answer is re-checked the same way, and so is a file synced earlier when you open it again (#53).

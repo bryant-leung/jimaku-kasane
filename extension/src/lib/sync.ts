@@ -400,12 +400,37 @@ export function cutStep(
   recent: SyncResult,
   current: number,
   pending: { offset: number; count: number } | null,
+  checks = CUT_CHECKS,
 ): { apply: number | null; pending: { offset: number; count: number } | null } {
   const found = recent.offset;
   if (found === null || Math.abs(found - current) < CUT_MIN_S) return { apply: null, pending: null };
   const count = pending && Math.abs(pending.offset - found) <= AGREE_WITHIN_S + 1e-9 ? pending.count + 1 : 1;
-  if (count >= CUT_CHECKS) return { apply: found, pending: null };
+  if (count >= checks) return { apply: found, pending: null };
   return { apply: null, pending: { offset: found, count } };
+}
+
+/** A jump at least this far is a big seek (skipping ahead, not replaying a line). */
+export const BIG_SEEK_S = 30;
+/** After a big seek, the audio since it is checked on its own once there's this much. */
+export const SEEK_CHECK_S = 30;
+/** Checks in a row that must agree on that audio (it doesn't overlap a cut's start: fewer). */
+export const SEEK_CHECKS = 2;
+
+/**
+ * The recent audio to check for a cut, and how many checks must agree: the last CUT_WINDOW_S since
+ * the last seek; or, sooner after a big seek, everything since it (the stretch you jumped over may
+ * hold a cut, so where you landed is checked straight away). Null while there's too little.
+ */
+export function recentFor(
+  points: readonly { t: number; db: number }[],
+  sinceSeek: number,
+  bigSeek: boolean,
+  frameS: number,
+): { recent: { t: number; db: number }[]; checks: number } | null {
+  const window = Math.round(CUT_WINDOW_S / frameS);
+  if (sinceSeek >= window) return { recent: points.slice(-window), checks: CUT_CHECKS };
+  if (bigSeek && sinceSeek >= Math.round(SEEK_CHECK_S / frameS)) return { recent: points.slice(-sinceSeek), checks: SEEK_CHECKS };
+  return null;
 }
 
 /** Re-check state carried between checks (see `refineCheck`). */
@@ -432,6 +457,7 @@ export function refineCheck(
   recent: readonly { t: number; db: number }[] | null,
   cues: readonly Cue[],
   t: number,
+  cutChecks = CUT_CHECKS,
 ): { apply: number | null; result: SyncResult | null; cutAt?: number } {
   const i = pieceAt(st.pieces, t);
   const piece = st.pieces[i]!;
@@ -449,7 +475,7 @@ export function refineCheck(
   }
   if (!recent || recent.length === 0 || inPiece.length < 2 * recent.length) return { apply: null, result };
   const found = alignPoints(recent, cues, 'vad');
-  const cut = cutStep(found, piece.offset, st.cutPending);
+  const cut = cutStep(found, piece.offset, st.cutPending, cutChecks);
   st.cutPending = cut.pending;
   if (cut.apply === null) return { apply: null, result };
   const from = recent[0]!.t;
