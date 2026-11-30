@@ -427,6 +427,7 @@ test.describe('offset', () => {
   test('offset persists per subtitle file across reload', async ({ context, extensionId }) => {
     const { page } = await setup(context, extensionId);
     await page.keyboard.press('Shift+BracketRight');
+    await expect(page.getByText('Offset +1.0s')).toBeVisible(); // wait for the hotkey listener before the next press
     await page.keyboard.press(']');
     await expect(page.getByText('Offset +1.1s')).toBeVisible();
 
