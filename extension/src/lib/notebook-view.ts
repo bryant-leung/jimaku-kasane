@@ -79,10 +79,10 @@ export function sortCards(cards: readonly WordCard[], by: SortBy): WordCard[] {
 /** Search text: hiragana and katakana match each other; English is case-insensitive. */
 export const normalize = (s: string) => toHiragana(s.normalize('NFKC')).toLowerCase();
 
-export function matchesQuery(c: WordCard, query: string): boolean {
+export function matchesQuery(c: WordCard, query: string, note?: string): boolean {
   const q = normalize(query.trim());
   if (!q) return true;
-  return [c.word, c.reading, c.meaning, ...c.seen.map((e) => e.line)].some((s) => s && normalize(s).includes(q));
+  return [c.word, c.reading, c.meaning, note, ...c.seen.map((e) => e.line)].some((s) => s && normalize(s).includes(q));
 }
 
 /** Cards grouped by show: a word met in two shows appears in each, with that show's sightings. */

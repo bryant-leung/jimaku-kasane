@@ -18,6 +18,7 @@ const CSS = `.card { font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; f
 .sentence b { color: #d98c00; }
 .reading { font-size: 26px; }
 .meaning { margin-top: 8px; }
+.note { margin-top: 8px; font-style: italic; }
 .level { font-size: 14px; opacity: 0.7; }
 .picture img { max-width: 100%; margin-top: 12px; border-radius: 8px; }
 .source { font-size: 13px; opacity: 0.6; margin-top: 8px; }`;
@@ -99,6 +100,7 @@ export async function buildApkg(
   entries: readonly NotebookEntry[],
   shot: (id: number) => Promise<Uint8Array | undefined>,
   now = Date.now(),
+  notes: Readonly<Record<string, string>> = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   const db = new SQL.Database();
   db.run(SCHEMA);
@@ -129,7 +131,11 @@ export async function buildApkg(
     const sentence = `${esc(e.line.slice(0, e.start))}<b>${esc(e.line.slice(e.start, e.start + e.length))}</b>${esc(e.line.slice(e.start + e.length))}`;
     const source = esc([e.title ?? e.fileName, clock(e.time)].join(' · '));
     const level = e.kind === 'grammar' ? `${e.level} grammar` : e.level;
-    const flds = [esc(e.word), esc(e.reading ?? ''), esc(e.meaning ?? ''), esc(level), sentence, picture, source].join('\x1f');
+    // Inside Meaning, not a field of its own: a changed note type would stop re-imports updating cards.
+    // Control characters go, as \x1f separates fields.
+    const mine = esc((notes[e.word] ?? '').replace(/[^\P{Cc}\n]/gu, '')).replace(/\n/g, '<br>');
+    const meaning = esc(e.meaning ?? '') + (mine && `<div class="note">${mine}</div>`);
+    const flds = [esc(e.word), esc(e.reading ?? ''), meaning, esc(level), sentence, picture, source].join('\x1f');
     const tags = ` jimaku-kasane ${e.kind === 'grammar' ? 'grammar' : 'word'} ${e.level.replace(/\s+/g, '_')} `;
     const nid = id++;
     db.run('INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, "")', [nid, await guidFor(e), MODEL_ID, sec, tags, flds, e.word]);
