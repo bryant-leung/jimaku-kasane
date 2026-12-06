@@ -7,20 +7,27 @@
       /* Themes override these variables only. */
       :root {
         color-scheme: light dark;
-        --bg: #ffffff; --fg: #1b1b1f; --muted: #5a5a63; --line: #d0d0d7; --panel: #f3f3f6; --accent: #1a56c4; --error: #b00020;
+        --bg: #ffffff; --fg: #1b1b1f; --muted: #5a5a63; --line: #d0d0d7; --panel: #f3f3f6; --accent: #b5164f; --error: #b00020; --wash: linear-gradient(120deg, #ffd6e3 0%, #ecdcff 60%, #d3ecff 100%); --rule: linear-gradient(90deg, #ff8fb0, #c9b6ff, #7ab8f0);
       }
       @media (prefers-color-scheme: dark) {
-        :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #8ab4ff; --error: #ff98a4; }
+        :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #ff9db8; --error: #ff98a4; --wash: linear-gradient(120deg, #51233a 0%, #34285a 60%, #1f3a56 100%); --rule: linear-gradient(90deg, #ff8fb0, #b39cff, #6fb1ee); }
       }
       [hidden] { display: none !important; }
       body { position: relative; overflow: hidden; width: 440px; box-sizing: border-box; margin: 0; padding: 16px 16px 0; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
       h1 { font-size: 16px; margin: 0 0 2px; }
-      h2 { font-size: 13px; margin: 0 0 6px; }
-      /* Decorations: out of the layout and the tab order, behind nothing that matters. */
-      .brand { min-height: 96px; padding-right: 110px; }
+      h2 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
+      h2::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: 0 6px -2px 0; background: url(/art/peony.svg) center / contain no-repeat; }
+      /* Decorations: out of the layout and the tab order. The header band, art and accents are for looks only. */
+      .brand { position: relative; overflow: hidden; margin: -16px -16px 14px; padding: 18px 150px 18px 16px; min-height: 104px; background: var(--wash); border-bottom: 4px solid transparent; border-image: var(--rule) 1; }
       .art { position: absolute; pointer-events: none; user-select: none; }
-      #art-ibuki { top: 8px; right: 14px; width: 96px; height: auto; }
-      #art-botan { display: block; margin: 0 0 0 auto; width: 84px; height: 120px; object-fit: cover; object-position: 50% 42%; padding-right: 8px; }
+      #art-ibuki { right: -1px; bottom: 0; width: 120px; height: auto; } /* the flat right edge is hidden off the page */
+      .bloom { width: 34px; height: 34px; opacity: 0.95; }
+      #bloom-1 { right: 118px; top: 8px; transform: rotate(14deg); }
+      #bloom-2 { left: 160px; bottom: 8px; width: 22px; height: 22px; transform: rotate(-20deg); }
+      #cup { left: 250px; bottom: 6px; width: 26px; height: 26px; transform: rotate(-12deg); }
+      .spark { width: 14px; height: 14px; }
+      #spark-1 { left: 236px; top: 14px; } #spark-2 { right: 150px; bottom: 14px; width: 10px; height: 10px; } #spark-3 { left: 14px; bottom: 10px; width: 10px; height: 10px; }
+      .petals { height: 44px; margin: 14px -16px 0; background: url(/art/peony.svg) 12px 6px / 26px no-repeat, url(/art/sparkle.svg) 64px 22px / 12px no-repeat, url(/art/cup.svg) 104px 12px / 22px no-repeat, url(/art/sparkle.svg) 150px 8px / 9px no-repeat, var(--wash); border-top: 4px solid transparent; border-image: var(--rule) 1; }
       #version { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
       section { margin-top: 12px; }
       p { margin: 4px 0; }
@@ -31,14 +38,14 @@
       input[type="checkbox"] { accent-color: var(--accent); margin: 0; flex: none; }
       input[type="file"] { border: 0; max-width: 100%; }
       select { width: 100%; }
-      button { flex: 1; padding: 4px 6px; cursor: pointer; }
+      button { flex: 1; padding: 4px 6px; cursor: pointer; border-color: var(--accent); }
       button:disabled { opacity: 0.5; cursor: default; }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0 0; padding: 8px; }
       legend { font-weight: 600; padding: 0 4px; }
       fieldset label:not(.check) { margin-top: 6px; }
       .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
-      #now { margin-top: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+      #now { margin-top: 0; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--panel); }
       #now > button { width: 100%; margin-top: 6px; }
       #now-title { font-weight: 600; overflow-wrap: anywhere; }
       #now-source { color: var(--muted); font-size: 12px; }
@@ -50,6 +57,7 @@
       #file-pick { margin-top: 6px; }
       details { margin-top: 12px; }
       summary { cursor: pointer; font-weight: 600; }
+      summary::marker { color: var(--accent); }
       .row { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
       .row input { flex: 1; min-width: 0; padding: 3px 6px; }
       .row button { flex: 0 0 auto; padding: 4px 10px; }
@@ -70,7 +78,13 @@
   </head>
   <body>
     <div class="brand">
-      <img id="art-ibuki" class="art" src="/art/ibuki.webp" alt="" width="96" height="133">
+      <img id="art-ibuki" class="art" src="/art/ibuki.webp" alt="" width="120" height="199">
+      <img id="bloom-1" class="art bloom" src="/art/peony.svg" alt="">
+      <img id="bloom-2" class="art bloom" src="/art/peony.svg" alt="">
+      <img id="cup" class="art" src="/art/cup.svg" alt="">
+      <img id="spark-1" class="art spark" src="/art/sparkle.svg" alt="">
+      <img id="spark-2" class="art spark" src="/art/sparkle.svg" alt="">
+      <img id="spark-3" class="art spark" src="/art/sparkle.svg" alt="">
       <h1>JimakuKasane 字幕重ね</h1>
       <p id="version"></p>
     </div>
@@ -232,7 +246,7 @@
           Dictionary: JMdict © EDRDG; JLPT levels: Jonathan Waller. Both CC BY-SA 4.0.</p>
       </fieldset>
     </details>
-    <img id="art-botan" src="/art/botan.webp" alt="" width="84" height="120">
+    <div class="petals" aria-hidden="true"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
