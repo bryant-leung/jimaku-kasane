@@ -53,6 +53,15 @@ export interface Token {
   plain?: boolean;
   /** Reading in hiragana of a word with kanji, for furigana (word splitter only). */
   reading?: string;
+  /** The word as the notebook logs it (`wordOf`): how a known word is looked up (word splitter only). */
+  word?: string;
+}
+
+/** The word as logged: names as written; others by their usual spelling (する, not 為る). */
+export function wordOf(g: WordGroup, m: WordMatch): string {
+  const e = m.entries[0];
+  if (g.kind === 'name' || !e) return g.surface;
+  return (e.u ? e.r[0] : e.k[0]) ?? e.r[0] ?? g.surface;
 }
 
 export const FORM_BUCKETS = 1024;
@@ -233,6 +242,7 @@ export class Dictionary {
         level: pool.length ? Math.max(...pool.map((e) => e.l)) : 0,
         common: pool.some((e) => e.c === 1),
         kind: g.kind,
+        word: wordOf(g, m),
         ...(kanji.length && !KANJI.test(g.reading) ? { reading: g.reading } : {}),
           ...(kanji.length && Object.keys(levels).length ? { kanjiLevel: Math.min(...kanji.map((c) => levels[c] ?? 0)) } : {}),
         ...(g.aside || (top && top.p.some((p) => p === 'pn' || p === 'int')) || g.surface.length === 1 || KATAKANA.test(g.surface)

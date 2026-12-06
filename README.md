@@ -200,6 +200,7 @@ Popup → **Open notebook** shows **one card per word**. A word you've met in se
 - **Search** words, readings, meanings, lines and your notes; hiragana and katakana match each other. Filter by **words / grammar**, **level** or **show**.
 - **Learned** hides a word (untick *Hide learned* to see it again) and stops it being logged; **Delete** removes the word with all its sightings (two clicks if there are several).
 - **Select** cards (or rows in the list), or *Select all shown*, then **Mark learned**, **Delete** (asks once, with the totals) or **Export selected** in one go.
+- **Known words:** *I know this* on the dictionary card marks the word learned, so it loses its underline. *Export known words* and *Import known words* save and load the list as a text file with one dictionary form per line (up to 50,000 words, 2 MB; import only adds). It is the same list as *Learned*, so it is in the backup.
 - A **stats line** shows words per level and how many were new and learned this week.
 - **Jump to scene** opens the episode and starts the video 2 s before the line (also when the player is in an iframe; if the page takes longer than 2 minutes to show its video, it just opens).
 

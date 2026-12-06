@@ -4,9 +4,9 @@
  * still gives all of its few. Used when the whole subtitle file is known (not live transcription).
  */
 
-import { isMarked, levelLabel, type Dictionary, type WordMatch } from './dict';
+import { isMarked, levelLabel, wordOf, type Dictionary } from './dict';
 import type { Morph } from './tokenizer';
-import { groupWords, nounRun, type WordGroup } from './words';
+import { groupWords, nounRun } from './words';
 
 /** Setting: words logged per episode, most useful first (0 = all). */
 export const PER_EPISODE_KEY = 'notebookPerEpisode';
@@ -51,12 +51,7 @@ export function addCandidate(into: Map<string, Candidate>, word: string, level: 
   else into.set(word, { word, level, common, count: 1 });
 }
 
-/** The word as logged: names as written; others by their usual spelling (する, not 為る). */
-export function wordOf(g: WordGroup, m: WordMatch): string {
-  const e = m.entries[0];
-  if (g.kind === 'name' || !e) return g.surface;
-  return (e.u ? e.r[0] : e.k[0]) ?? e.r[0] ?? g.surface;
-}
+export { wordOf };
 
 /**
  * Every word of an episode's lines harder than N`logAbove`, with how often it comes up. Leaves out
