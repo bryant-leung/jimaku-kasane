@@ -37,6 +37,8 @@ const WEB_SRT = '1\n00:00:01,000 --> 00:00:03,000\nウェブ版です\n\n2\n00:0
 export interface FakeOptions {
   /** Jimaku has no file for the episode yet. */
   noFiles?: boolean;
+  /** Jimaku has ep 18 but not yet ep 17 (this week's release). */
+  noEp17?: boolean;
   /** Hold the subtitle download this long (ms), to test navigation mid-lookup. */
   downloadDelayMs?: number;
   /** Ep 17 has three usable files (TV .srt, signs .ass, streaming .srt), listed out of rank order. */
@@ -72,7 +74,7 @@ export function fakeApi(
       if (!opts.noFiles && u.searchParams.get('episode') === '18') {
         return { status: 200, json: [{ url: DOWNLOAD_URL_18, name: 'S2 - 18.ass', size: 9 }] };
       }
-      if (opts.noFiles || u.searchParams.get('episode') !== '17') return { status: 200, json: [] };
+      if (opts.noFiles || opts.noEp17 || u.searchParams.get('episode') !== '17') return { status: 200, json: [] };
       if (opts.manyFiles) {
         return {
           status: 200,

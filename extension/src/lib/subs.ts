@@ -28,6 +28,8 @@ export interface AutoStatus {
   key: string;
   state: AutoState;
   message: string;
+  /** Jimaku has no file for this episode: the only case that switches the tab's subtitles off. */
+  noFile?: boolean;
   /** When it was set (ms); a "not found" goes stale so new uploads get picked up. */
   at?: number;
   /** Jimaku files for this episode, best first; set only when there was more than one to choose from. */
@@ -92,7 +94,7 @@ export type LoadResult = { ok: true; count: number; fileKey: string } | { ok: fa
 
 export interface SubsUpdated {
   type: 'subs-updated';
-  state: SubsState;
+  state: SubsState | null;
 }
 
 export function fileKeyFor(fileName: string, cues: readonly Cue[]): string {
@@ -135,7 +137,8 @@ export const filePickKey = (episodeKey: string) => `filePick:${episodeKey}`;
 export const JIMAKU_KEY = 'jimakuKey';
 
 /** On/off switches (storage.local): everything, or per site (hostname of the page, not the player). */
-export const ENABLED_KEY = 'enabled';
+// Not 'enabled': older versions wrote false there on any failed lookup, and it never came back on.
+export const ENABLED_KEY = 'showSubs';
 /** Transcribe a minimized copy running ahead (default) instead of your tab live. */
 export const PREPARE_AHEAD_KEY = 'prepareAhead';
 /** Underline words harder than this JLPT level (storage.local): 3 = N2 and up, 2 = N1 and rare (default), 1 = rare only, 0 = off. */

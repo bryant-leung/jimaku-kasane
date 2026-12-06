@@ -38,6 +38,7 @@ import {
   type LoadResult,
   type SubsState,
 } from '@/lib/subs';
+import { noSubFile } from '@/lib/badge';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const fileInput = $<HTMLInputElement>('#file');
@@ -56,6 +57,8 @@ $<HTMLParagraphElement>('#version').textContent = `Version ${browser.runtime.get
 
 let fileKey: string | null = null;
 let current: SubsState | null = null;
+let shownAuto: AutoStatus | undefined;
+let switchedOn = true;
 let offset = 0;
 
 /** Tab to control: `?tabId=` (tests, or a popup opened as a page), else the active tab. */
@@ -78,6 +81,7 @@ async function showState(state: SubsState | null): Promise<void> {
   const mine = ++stateSeq; // a newer call wins if the awaits below finish out of order
   fileKey = state?.fileKey ?? null;
   current = state;
+  showEnabled();
   controls.disabled = !state;
   compareBox.hidden = !state || !!state.live; // needs a real file to score against
   statusEl.textContent = state ? `Loaded ${state.fileName} (${state.cues.length} cues)` : 'No subtitles loaded';
@@ -314,6 +318,8 @@ recheckBtn.addEventListener('click', async () => {
 let picking = false;
 
 function showAuto(status: AutoStatus | undefined): void {
+  shownAuto = status;
+  showEnabled();
   autoEl.hidden = !status;
   autoEl.textContent = status ? `Auto: ${status.message}` : '';
   // Only an episode lookup that found nothing (or failed) is worth re-checking.
@@ -385,14 +391,25 @@ markSelect.addEventListener('change', () => void browser.storage.local.set({ [MA
 aheadBox.addEventListener('change', () => void browser.storage.local.set({ [PREPARE_AHEAD_KEY]: aheadBox.checked }));
 const siteRow = $<HTMLLabelElement>('#site-row');
 const siteOff = $<HTMLInputElement>('#site-off');
-enabledBox.addEventListener('change', () => void browser.storage.local.set({ [ENABLED_KEY]: enabledBox.checked }));
+enabledBox.addEventListener('change', () => {
+  switchedOn = enabledBox.checked;
+  void browser.storage.local.set({ [ENABLED_KEY]: switchedOn });
+  showEnabled(); // on a tab with no file a tick changes nothing: don't leave the box ticked
+});
+/** Your switch, shown unticked on a tab whose episode has no file. */
+function showEnabled(): void {
+  enabledBox.checked = switchedOn && !noSubFile(shownAuto, current);
+}
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes[ENABLED_KEY]) enabledBox.checked = changes[ENABLED_KEY].newValue !== false;
+  if (area !== 'local' || !changes[ENABLED_KEY]) return;
+  switchedOn = changes[ENABLED_KEY].newValue !== false;
+  showEnabled();
 });
 
 async function setupSwitches(tabId: number): Promise<void> {
   const s = await browser.storage.local.get([ENABLED_KEY, DISABLED_SITES_KEY]);
-  enabledBox.checked = s[ENABLED_KEY] !== false;
+  switchedOn = s[ENABLED_KEY] !== false;
+  showEnabled();
   // The page's own hostname, from its top frame (no tabs permission needed).
   const host = (await browser.tabs.sendMessage(tabId, { type: 'get-host' }, { frameId: 0 }).catch(() => null)) as string | null;
   if (!host) return; // e.g. chrome:// pages
@@ -430,7 +447,7 @@ void (async () => {
     const cmp = changes[compareKey(tabId)];
     if (cmp) showCompare(cmp.newValue as CompareState | undefined);
     const subs = changes[`tab:${tabId}`];
-    if (subs?.newValue) void showState(subs.newValue as SubsState);
+    if (subs) void showState((subs.newValue as SubsState | undefined) ?? null);
   });
   const state = (await browser.runtime.sendMessage({ type: 'get-subs', tabId } satisfies ExtRequest)) as SubsState | null;
   await showState(state);
