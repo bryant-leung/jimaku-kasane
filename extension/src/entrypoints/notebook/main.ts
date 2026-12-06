@@ -287,6 +287,7 @@ function render(): void {
     `${all.length} word${all.length === 1 ? '' : 's'} (${entries.length} sighting${entries.length === 1 ? '' : 's'}) ` +
     `in ${shows.length} show${shows.length === 1 ? '' : 's'} · ${learned.length} learned · showing ${shown.length}`;
   empty.hidden = entries.length > 0;
+  $<HTMLParagraphElement>('#no-match').hidden = !entries.length || shown.length > 0;
   const st = notebookStats(all, learnedAt);
   $<HTMLParagraphElement>('#stats').textContent =
     `${st.byLevel.map(([k, n]) => `${k} ${n}`).join(' · ')}${st.byLevel.length ? ' — ' : ''}` +

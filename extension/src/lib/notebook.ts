@@ -234,7 +234,7 @@ export interface NotebookFilter {
   query: string;
   /** '' = both; 'word' or 'grammar'. */
   kind?: string;
-  /** '' = any; 'N1', 'N2'…, 'rare', 'common', 'Name'. */
+  /** '' = any; 'N1', 'N2'…, 'rare', 'common', 'unlisted', 'Name'. */
   level: string;
   show: string;
   hideLearned: boolean;
@@ -247,7 +247,7 @@ export function filterEntries(entries: readonly NotebookEntry[], f: NotebookFilt
     (e) =>
       (!f.hideLearned || !known.has(e.word)) &&
       (!f.kind || (f.kind === 'grammar') === (e.kind === 'grammar')) &&
-      (!f.level || (f.level === 'Name' ? !/^N\d|^rare$|^common$/.test(e.level) : e.level === f.level)) &&
+      (!f.level || (f.level === 'Name' ? !/^N\d|^rare$|^common$|^unlisted$/.test(e.level) : e.level === f.level)) &&
       (!f.show || showName(e) === f.show) &&
       (!q || [e.word, e.reading, e.meaning, e.line].some((s) => s?.toLowerCase().includes(q))),
   );

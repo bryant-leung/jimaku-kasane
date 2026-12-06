@@ -26,6 +26,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
 
 ### Fixed
+- The notebook level filter has N4, N5 and Unlisted (those words no longer show up under Names), and filters that match nothing say so instead of leaving a blank page.
 - Hotkeys such as `R` and `S` are no longer taken while typing in a field inside a web component.
 - The popup no longer shows a site switch with an empty name on pages such as chrome://.
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.

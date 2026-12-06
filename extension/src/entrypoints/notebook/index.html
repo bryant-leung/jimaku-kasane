@@ -47,7 +47,7 @@
       dialog { padding: 0; border: 0; background: transparent; max-width: 95vw; }
       dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
-      #empty { color: var(--muted); }
+      #empty, #no-match { color: var(--muted); }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
       #bulk { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: -6px 0 16px; font-size: 13px; }
       #bulk-count { color: var(--muted); margin: 0 4px; }
@@ -73,8 +73,11 @@
         <option value="N1">N1</option>
         <option value="N2">N2</option>
         <option value="N3">N3</option>
+        <option value="N4">N4</option>
+        <option value="N5">N5</option>
         <option value="rare">Rare</option>
         <option value="common">Common</option>
+        <option value="unlisted">Unlisted</option>
         <option value="Name">Names</option>
       </select>
       <select id="kind" aria-label="Type">
@@ -122,6 +125,7 @@
       <button type="button" id="bulk-clear" disabled>Clear selection</button>
     </div>
     <p id="empty" hidden>Nothing here yet. Words harder than your level are logged while you watch.</p>
+    <p id="no-match" role="status" hidden>No words match these filters.</p>
     <main id="list"></main>
     <dialog id="viewer" aria-label="Screenshot"><img alt="" /></dialog>
     <dialog id="review" aria-label="Word practice">
