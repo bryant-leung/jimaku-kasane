@@ -203,11 +203,12 @@ function isEditable(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
-/** Hotkeys by physical key: [ ] ±0.1 s, Shift+[ ] ±1 s, \ resets, R replays, S saves the current line. */
-function hotkeyDelta(e: KeyboardEvent): number | 'reset' | 'replay' | 'save' | null {
+/** Hotkeys by physical key: [ ] ±0.1 s, Shift+[ ] ±1 s, \ resets, R replays, S saves, L loops the current line. */
+function hotkeyDelta(e: KeyboardEvent): number | 'reset' | 'replay' | 'save' | 'loop' | null {
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return null;
   if (e.code === 'KeyR' && !e.shiftKey) return 'replay';
   if (e.code === 'KeyS' && !e.shiftKey) return 'save';
+  if (e.code === 'KeyL' && !e.shiftKey) return 'loop';
   const step = e.shiftKey ? 1 : 0.1;
   if (e.code === 'BracketRight') return step;
   if (e.code === 'BracketLeft') return -step;
@@ -493,6 +494,7 @@ export default defineContentScript({
 
     // --- subtitles + offset ---
     const applyState = async (next: SubsState | null) => {
+      if (next?.fileKey !== state?.fileKey) overlay.stopLoop();
       state = next;
       sendRect(); // at once: the first line's screenshot can come before the next 1 s report
       overlay.setCues(state?.cues ?? null, state?.live ? LIVE_MAX_LINES : undefined);
@@ -559,6 +561,10 @@ export default defineContentScript({
       }
       if (msg?.type === 'reveal') {
         overlay.reveal(msg.on);
+        return;
+      }
+      if (msg?.type === 'loop-line') {
+        if (!prepVideo) overlay.toggleLoop();
         return;
       }
       if (msg?.type === 'replay-line' || msg?.type === 'save-line') {
@@ -756,11 +762,18 @@ export default defineContentScript({
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!active || !state || isEditable(e.target)) return;
+        // composedPath: a field inside a web component reports the component as the target.
+        if (!active || !state || isEditable(e.composedPath()[0] ?? null)) return;
         const delta = hotkeyDelta(e);
-        if (delta === null) return;
+        if (delta === null || (delta === 'loop' && state.live)) return; // live lines can't loop: leave L to the site
         e.preventDefault();
         e.stopPropagation();
+        if (delta === 'loop') {
+          if (e.repeat) return; // a toggle: holding L mustn't flip it back and forth
+          if (overlay.attachedVideo) overlay.toggleLoop();
+          else send({ type: 'loop-line' });
+          return;
+        }
         if (delta === 'replay' || delta === 'save') {
           // The key may land in the page while the video is in a player iframe: ask that frame.
           if (overlay.attachedVideo) (delta === 'replay' ? replayLine : saveLine)();

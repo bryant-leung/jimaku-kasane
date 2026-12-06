@@ -78,6 +78,8 @@ export type ExtRequest =
   | { type: 'page-track'; label: string; cues: Cue[] }
   /** A frame without the video: replay the current line in the frame that has it. */
   | { type: 'replay-line' }
+  /** Same, for looping the current line. */
+  | { type: 'loop-line' }
   /** Same, for saving the current line. */
   | { type: 'save-line' }
   /** H held / released in a frame without the video. */
@@ -290,9 +292,10 @@ export type AutoSyncMessage =
   | { type: 'prep-status'; viewerTabId: number; playing: boolean; t: number }
   /** Popup → background: stop preparing ahead, fall back to live. */
   | { type: 'prep-stop'; tabId: number }
-  /** Background → every frame: the one with the video replays / saves the current line. */
+  /** Background → every frame: the one with the video replays / saves / loops the current line. */
   | { type: 'replay-line' }
   | { type: 'save-line' }
+  | { type: 'loop-line' }
   | { type: 'reveal'; on: boolean }
   /** Background → the copy: you jumped to `t`; prepare from there. */
   | { type: 'prep-seek'; t: number }

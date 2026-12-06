@@ -4,6 +4,9 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 
 ## Unreleased
 
+### Added
+- `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
+
 ### Fixed
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
 
