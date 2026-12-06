@@ -198,7 +198,8 @@ function pickVideo(): HTMLVideoElement | null {
   return best;
 }
 
-function isEditable(target: EventTarget | null): boolean {
+function isEditable(e: Event): boolean {
+  const target = e.composedPath()[0]; // a field inside a web component reports the component as e.target
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
@@ -748,7 +749,7 @@ export default defineContentScript({
     // Listening practice: hold H to see the line (every frame: the key may land outside the player).
     const onReveal = (e: KeyboardEvent, on: boolean) => {
       if (e.code !== 'KeyH' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !active || !state) return;
-      if (isEditable(e.target)) return;
+      if (isEditable(e)) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
@@ -762,8 +763,7 @@ export default defineContentScript({
     window.addEventListener(
       'keydown',
       (e) => {
-        // composedPath: a field inside a web component reports the component as the target.
-        if (!active || !state || isEditable(e.composedPath()[0] ?? null)) return;
+        if (!active || !state || isEditable(e)) return;
         const delta = hotkeyDelta(e);
         if (delta === null || (delta === 'loop' && state.live)) return; // live lines can't loop: leave L to the site
         e.preventDefault();
