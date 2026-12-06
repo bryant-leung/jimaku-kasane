@@ -18,6 +18,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - Keyboard word selection: `W`, then `←` / `→`, `Enter` for the card, `Esc` to leave.
 
 ### Fixed
+- The notebook level filter has N4, N5 and Unlisted (those words no longer show up under Names), and filters that match nothing say so instead of leaving a blank page.
 - The popup no longer shows a site switch with an empty name on pages such as chrome://.
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
 
