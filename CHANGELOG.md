@@ -10,7 +10,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - "Off on <site>" is now "Enabled on <site>" (ticked = on); your switched-off sites are kept.
 
 ### Added
-- The popup is wider and more colourful: a pink and lilac header with Ibuki cut out, peonies, a sake cup and sparkles, and a rose accent colour. Ibuki is also in the notebook when it is empty.
+- The popup is wider and has a spring look: a blossom-pink to cream to leaf-green header with Ibuki cut out, cherry blossoms, forsythia and falling petals, a blossoming branch along the bottom, and a rose accent colour. Ibuki is also in the notebook when it is empty, and a second character stands in the notebook's right margin on wide windows.
 - **Keep each logged line's sound in the notebook** (popup → Settings → Vocabulary, off by default): the line's audio is saved with its words, plays from a **Play line** button on the notebook card, goes on the Anki card and is in Back up / Restore. Only lines you hear while it is on; audio is stored on your computer (about 32 KB per second) (#79).
 - **Review** on the notebook page: a daily queue with a spaced schedule (1 day, then about 2, 4, 8; *Again* returns in 10 minutes), a cap on new words a day (default 10), and a different sighting each time. It is kept in the backup (#77).
 - **Also make cloze cards** on the notebook's Anki export: each word gets a second card with the word blanked in its line, in its own note type (#76).

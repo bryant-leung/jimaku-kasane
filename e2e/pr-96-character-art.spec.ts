@@ -1,6 +1,6 @@
 /**
  * Character art: Ibuki cut out in the popup's header with petal, cup and sparkle decorations, and in
- * the notebook's empty state. Everything loads from the extension, is decorative (empty alt) and stays
+ * the notebook's empty state. A second character stands in the notebook's empty right margin on wide windows. Everything loads from the extension, is decorative (empty alt) and stays
  * clear of the title.
  *
  * Run: npm run test:e2e -- e2e/pr-96-character-art.spec.ts
@@ -37,4 +37,13 @@ test('the popup shows the avatar beside the title, and the empty notebook shows 
   await expect(art).toHaveAttribute('alt', '');
   expect(await loaded(art)).toBe(true);
   await expect(nb.locator('#empty .botan')).toHaveCount(0);
+  const pointer = nb.locator('#art-pointer');
+  await nb.setViewportSize({ width: 1000, height: 800 });
+  await expect(pointer).toBeHidden(); // too narrow: she would cover the page
+  await nb.setViewportSize({ width: 1600, height: 800 });
+  await expect(pointer).toBeVisible();
+  await expect(pointer).toHaveAttribute('alt', '');
+  expect(await loaded(pointer)).toBe(true);
+  const [page_, fig] = [await nb.locator('body').boundingBox(), await pointer.boundingBox()];
+  expect(fig!.x).toBeGreaterThanOrEqual(page_!.x + page_!.width); // clear of the page content
 });

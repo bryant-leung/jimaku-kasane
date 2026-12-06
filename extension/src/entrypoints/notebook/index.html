@@ -48,6 +48,9 @@
       dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
+      /* Decoration in the empty right margin; only when the window is wide enough not to cover the page. */
+      #art-pointer { display: none; position: fixed; right: 24px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
+      @media (min-width: 1480px) { #art-pointer { display: block; } }
       #empty .pair { display: flex; align-items: flex-end; margin: 0 0 12px; }
       #empty .pair img { display: block; height: auto; user-select: none; }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
@@ -133,6 +136,7 @@
     <dialog id="review" aria-label="Word practice">
       <div id="review-body"></div>
     </dialog>
+    <img id="art-pointer" src="/art/pointer.webp" alt="" width="300" height="361">
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

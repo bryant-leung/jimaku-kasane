@@ -7,16 +7,16 @@
       /* Themes override these variables only. */
       :root {
         color-scheme: light dark;
-        --bg: #ffffff; --fg: #1b1b1f; --muted: #5a5a63; --line: #d0d0d7; --panel: #f3f3f6; --accent: #b5164f; --error: #b00020; --wash: linear-gradient(120deg, #ffd6e3 0%, #ecdcff 60%, #d3ecff 100%); --rule: linear-gradient(90deg, #ff8fb0, #c9b6ff, #7ab8f0);
+        --bg: #ffffff; --fg: #1b1b1f; --muted: #5a5a63; --line: #d0d0d7; --panel: #f3f3f6; --accent: #b5164f; --error: #b00020; --wash: linear-gradient(120deg, #ffdfe9 0%, #fff1dc 52%, #def3d0 100%); --rule: linear-gradient(90deg, #ff8fb0, #ffd45e, #8fd08a);
       }
       @media (prefers-color-scheme: dark) {
-        :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #ff9db8; --error: #ff98a4; --wash: linear-gradient(120deg, #51233a 0%, #34285a 60%, #1f3a56 100%); --rule: linear-gradient(90deg, #ff8fb0, #b39cff, #6fb1ee); }
+        :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #ff9db8; --error: #ff98a4; --wash: linear-gradient(120deg, #512538 0%, #43332f 52%, #21493c 100%); --rule: linear-gradient(90deg, #ff8fb0, #f2c94c, #7fc47a); }
       }
       [hidden] { display: none !important; }
       body { position: relative; overflow: hidden; width: 440px; box-sizing: border-box; margin: 0; padding: 16px 16px 0; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
       h1 { font-size: 16px; margin: 0 0 2px; }
       h2 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
-      h2::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: 0 6px -2px 0; background: url(/art/peony.svg) center / contain no-repeat; }
+      h2::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: 0 6px -2px 0; background: url(/art/sakura.svg) center / contain no-repeat; }
       /* Decorations: out of the layout and the tab order. The header band, art and accents are for looks only. */
       .brand { position: relative; overflow: hidden; margin: -16px -16px 14px; padding: 18px 150px 18px 16px; min-height: 104px; background: var(--wash); border-bottom: 4px solid transparent; border-image: var(--rule) 1; }
       .art { position: absolute; pointer-events: none; user-select: none; }
@@ -24,10 +24,10 @@
       .bloom { width: 34px; height: 34px; opacity: 0.95; }
       #bloom-1 { right: 118px; top: 8px; transform: rotate(14deg); }
       #bloom-2 { left: 160px; bottom: 8px; width: 22px; height: 22px; transform: rotate(-20deg); }
-      #cup { left: 250px; bottom: 6px; width: 26px; height: 26px; transform: rotate(-12deg); }
-      .spark { width: 14px; height: 14px; }
-      #spark-1 { left: 236px; top: 14px; } #spark-2 { right: 150px; bottom: 14px; width: 10px; height: 10px; } #spark-3 { left: 14px; bottom: 10px; width: 10px; height: 10px; }
-      .petals { height: 44px; margin: 14px -16px 0; background: url(/art/peony.svg) 12px 6px / 26px no-repeat, url(/art/sparkle.svg) 64px 22px / 12px no-repeat, url(/art/cup.svg) 104px 12px / 22px no-repeat, url(/art/sparkle.svg) 150px 8px / 9px no-repeat, var(--wash); border-top: 4px solid transparent; border-image: var(--rule) 1; }
+      #leaf { left: 250px; bottom: 6px; width: 24px; height: 24px; transform: rotate(-12deg); }
+      .fall { width: 14px; height: 14px; }
+      #fall-1 { left: 236px; top: 14px; transform: rotate(30deg); } #fall-2 { right: 150px; bottom: 14px; width: 11px; height: 11px; transform: rotate(-40deg); } #fall-3 { left: 14px; bottom: 10px; width: 11px; height: 11px; transform: rotate(70deg); }
+      .petals { height: 44px; margin: 14px -16px 0; background: url(/art/branch.svg) center bottom / 440px 44px no-repeat, var(--wash); border-top: 4px solid transparent; border-image: var(--rule) 1; }
       #version { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
       section { margin-top: 12px; }
       p { margin: 4px 0; }
@@ -79,12 +79,12 @@
   <body>
     <div class="brand">
       <img id="art-ibuki" class="art" src="/art/ibuki.webp" alt="" width="120" height="199">
-      <img id="bloom-1" class="art bloom" src="/art/peony.svg" alt="">
-      <img id="bloom-2" class="art bloom" src="/art/peony.svg" alt="">
-      <img id="cup" class="art" src="/art/cup.svg" alt="">
-      <img id="spark-1" class="art spark" src="/art/sparkle.svg" alt="">
-      <img id="spark-2" class="art spark" src="/art/sparkle.svg" alt="">
-      <img id="spark-3" class="art spark" src="/art/sparkle.svg" alt="">
+      <img id="bloom-1" class="art bloom" src="/art/sakura.svg" alt="">
+      <img id="bloom-2" class="art bloom" src="/art/forsythia.svg" alt="">
+      <img id="leaf" class="art" src="/art/leaf.svg" alt="">
+      <img id="fall-1" class="art fall" src="/art/petal.svg" alt="">
+      <img id="fall-2" class="art fall" src="/art/petal.svg" alt="">
+      <img id="fall-3" class="art fall" src="/art/petal.svg" alt="">
       <h1>JimakuKasane 字幕重ね</h1>
       <p id="version"></p>
     </div>
