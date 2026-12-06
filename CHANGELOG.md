@@ -9,6 +9,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - "Off on <site>" is now "Enabled on <site>" (ticked = on); your switched-off sites are kept.
 
 ### Added
+- **Review** on the notebook page: a daily queue with a spaced schedule (1 day, then about 2, 4, 8; *Again* returns in 10 minutes), a cap on new words a day (default 10), and a different sighting each time. It is kept in the backup (#77).
 - The popup says how much of an episode's vocabulary you likely know and how many words are worth learning. In the notebook each word can be Known (Learned), Learning or **Ignore**d; an ignored word is no longer logged or underlined (#78).
 - **I know this** on the dictionary card: the word loses its underline, stops being logged, and is kept with your learned words. The notebook page can export and import them as a text file, one word per line (#74).
 - The popup follows the system's light or dark theme.

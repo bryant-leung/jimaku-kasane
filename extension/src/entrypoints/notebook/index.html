@@ -50,12 +50,19 @@
       #bulk-count { color: var(--muted); margin: 0 4px; }
       .pick { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); margin-left: auto; }
       article.selected { outline: 2px solid var(--mark); }
+      #review { padding: 16px 20px; max-width: min(90vw, 36em); background: Canvas; color: CanvasText; border-radius: 8px; }
+      #review img { max-width: 100%; max-height: 40vh; }
+      #review .rv-line { font-size: 20px; margin: 8px 0; }
+      #review .rv-line mark { background: var(--mark, #ffd54f); }
+      #review .rv-answer { margin: 8px 0; }
+      #review .rv-buttons { display: flex; gap: 6px; margin-top: 10px; }
     </style>
   </head>
   <body>
     <h1>Notebook</h1>
     <p id="summary">Loading…</p>
     <p id="stats" aria-label="Stats"></p>
+    <p><button type="button" id="start-review">Review</button> <label>New words a day <input type="number" id="review-new" min="0" max="100" value="10" /></label></p>
     <form role="search" onsubmit="return false">
       <input type="search" id="query" aria-label="Search" placeholder="Search words, readings (かな/カナ), meanings, lines" />
       <select id="level" aria-label="Level">
@@ -113,6 +120,9 @@
     <p id="empty" hidden>Nothing here yet. Words harder than your level are logged while you watch.</p>
     <main id="list"></main>
     <dialog id="viewer" aria-label="Screenshot"><img alt="" /></dialog>
+    <dialog id="review" aria-label="Review">
+      <div id="review-body"></div>
+    </dialog>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
