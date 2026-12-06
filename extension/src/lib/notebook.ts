@@ -76,9 +76,12 @@ export function cropBox(rect: VideoRect | null | undefined, width: number, heigh
   return { sx: Math.round(x0), sy: Math.round(y0), sw: Math.round(x1 - x0), sh: Math.round(y1 - y0) };
 }
 
+/** Only web pages are ever opened from stored data (never javascript:, data:…). */
+export const isWebUrl = (url: string) => /^https?:\/\//i.test(url);
+
 const DB = 'jimaku-kasane-notebook';
 
-function req<T>(r: IDBRequest<T>): Promise<T> {
+export function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
