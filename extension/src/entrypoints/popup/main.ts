@@ -404,17 +404,24 @@ void browser.storage.local.get(PREPARE_AHEAD_KEY).then((s) => (aheadBox.checked 
 const scaleSel = $<HTMLSelectElement>('#style-scale');
 const raiseSel = $<HTMLSelectElement>('#style-raise');
 const boxCheck = $<HTMLInputElement>('#style-box');
+const furiganaSel = $<HTMLSelectElement>('#style-furigana');
 void browser.storage.local.get(SUB_STYLE_KEY).then((s) => {
   const st: SubStyle = { ...DEFAULT_SUB_STYLE, ...(s[SUB_STYLE_KEY] as Partial<SubStyle> | undefined) };
   scaleSel.value = String(st.scale);
   raiseSel.value = String(st.raise);
   boxCheck.checked = st.box;
+  furiganaSel.value = st.furigana;
 });
 const saveStyle = () =>
   void browser.storage.local.set({
-    [SUB_STYLE_KEY]: { scale: Number(scaleSel.value), raise: Number(raiseSel.value), box: boxCheck.checked } satisfies SubStyle,
+    [SUB_STYLE_KEY]: {
+      scale: Number(scaleSel.value),
+      raise: Number(raiseSel.value),
+      box: boxCheck.checked,
+      furigana: furiganaSel.value as SubStyle['furigana'],
+    } satisfies SubStyle,
   });
-for (const c of [scaleSel, raiseSel, boxCheck]) c.addEventListener('change', saveStyle);
+for (const c of [scaleSel, raiseSel, boxCheck, furiganaSel]) c.addEventListener('change', saveStyle);
 
 const listenBox = $<HTMLInputElement>('#listen-mode');
 void browser.storage.local.get(LISTEN_MODE_KEY).then((s) => (listenBox.checked = s[LISTEN_MODE_KEY] === true));

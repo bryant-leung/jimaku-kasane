@@ -154,9 +154,11 @@ export interface SubStyle {
   raise: number;
   /** Dark box behind the text. */
   box: boolean;
+  /** Readings above kanji: none, on words underlined as above your level, or on every word with kanji. */
+  furigana: 'off' | 'hard' | 'all';
 }
 export const SUB_STYLE_KEY = 'subStyle';
-export const DEFAULT_SUB_STYLE: SubStyle = { scale: 100, raise: 0, box: false };
+export const DEFAULT_SUB_STYLE: SubStyle = { scale: 100, raise: 0, box: false, furigana: 'off' };
 /** Listening practice: the Japanese line stays hidden until you hold H (storage.local, default off). */
 export const LISTEN_MODE_KEY = 'listenMode';
 /** Pause after each Japanese line (storage.local, default off). */

@@ -1,6 +1,7 @@
 import { activeCues, type Cue } from './cue';
 import { DEFAULT_SUB_STYLE, type SubStyle } from './subs';
-import { isMarked, levelLabel, type Token, type WordMatch } from './dict';
+import { furigana, isMarked, levelLabel, type Token, type WordMatch } from './dict';
+import { japaneseVoice } from './speech';
 
 /** Word lookup, provided by the content script (the dictionary lives in the background). */
 export interface WordTools {
@@ -41,6 +42,11 @@ const CSS = `
 .w:hover { background: rgba(255, 255, 255, 0.2); }
 .w.mark { text-decoration: underline dotted rgba(255, 255, 255, 0.8); text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em; }
+.w rt { font-size: 0.55em; font-weight: 500; line-height: 1.1; user-select: none; }
+/* Keyboard word selection. */
+.w.sel, .w:focus-visible { outline: 2px solid #ffd54f; outline-offset: 1px; background: rgba(255, 213, 79, 0.25); }
+.card:focus-visible, .card button:focus-visible { outline: 2px solid #ffd54f; outline-offset: -2px; }
+.card button:disabled { opacity: 0.6; cursor: default; }
 .card { pointer-events: auto; position: relative; max-width: min(92%, 30em); margin-bottom: 0.6em;
   max-height: 60vh; overflow-y: auto;
   padding: 0.6em 2.2em 0.6em 0.8em; border-radius: 8px; background: rgba(18, 18, 18, 0.95); color: #fff;
@@ -62,8 +68,9 @@ const CSS = `
   font: inherit; text-align: left; cursor: pointer; }
 .card .ex button:hover .ja { text-decoration: underline; }
 .card .ex .t { opacity: 0.6; margin-right: 0.5em; font-variant-numeric: tabular-nums; }
-.card .save { margin-top: 0.4em; padding: 0.15em 0.7em; border: 1px solid rgba(255, 255, 255, 0.5);
+.card .save, .card .speak { margin: 0.4em 0.4em 0 0; padding: 0.15em 0.7em; border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 4px; background: none; color: #fff; font: inherit; font-size: 0.85em; cursor: pointer; }
+.card .grammar b { margin-right: 0.4em; }
 .card .close { position: absolute; top: 0.3em; right: 0.4em; border: 0; background: none; color: #fff;
   font-size: 1.1em; cursor: pointer; opacity: 0.7; }
 .badge { position: absolute; top: 8px; right: 8px; padding: 4px 8px; border-radius: 4px;
@@ -93,6 +100,9 @@ export class Overlay {
   private wrapEl: HTMLDivElement | null = null;
   private card: HTMLDivElement | null = null;
   private pausedByCard = false;
+  /** Keyboard word selection: the selected word and what had focus before. */
+  private selection: { word: HTMLElement; back: Element | null } | null = null;
+  private pausedBySelection = false;
   private studyMode = false;
   private style: SubStyle = DEFAULT_SUB_STYLE;
   private listenMode = false;
@@ -109,16 +119,23 @@ export class Overlay {
     const reposition = () => this.position();
     window.addEventListener('scroll', reposition, { passive: true, capture: true });
     window.addEventListener('resize', reposition);
+    // Window capture: runs before the page's document listeners, so a player can't also seek on ← →.
+    window.addEventListener('keydown', (e) => this.onSelectionKey(e), true);
     // The card closes with Esc or a click anywhere else (clicking another word opens that one).
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.card) this.closeCard(true);
+      if (e.key === 'Escape' && this.card) this.dismissCard();
     }, true);
     document.addEventListener('pointerdown', (e) => {
-      if (!this.card) return;
+      if (!this.card && !this.selection) return;
       const path = e.composedPath();
-      if (path.includes(this.card) || path.some((n) => n instanceof HTMLElement && n.classList.contains('w'))) return;
+      if ((this.card && path.includes(this.card)) || path.some((n) => n instanceof HTMLElement && n.classList.contains('w'))) return;
       this.closeCard(true);
     }, true);
+    // Voices load late: refresh an open card's Speak button when they arrive.
+    window.speechSynthesis?.addEventListener('voiceschanged', () => {
+      const b = this.card?.querySelector<HTMLButtonElement>('.speak');
+      if (b) updateSpeak(b);
+    });
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
       document.addEventListener(ev, () => {
         this.mount();
@@ -139,6 +156,8 @@ export class Overlay {
     if (!video) {
       this.host?.remove();
       this.host = this.subsEl = this.badgeEl = this.wrapEl = this.card = null;
+      this.selection = null;
+      this.pausedByCard = this.pausedBySelection = false;
       return;
     }
     this.ensureHost();
@@ -156,10 +175,15 @@ export class Overlay {
     this.render();
   }
 
-  /** Size, height and background of the line. */
+  /** Size, height, background and furigana of the line. */
   setStyle(style: SubStyle): void {
+    const redraw = style.furigana !== this.style.furigana;
     this.style = style;
     this.position();
+    if (redraw) {
+      this.lastRendered = null;
+      this.render();
+    }
   }
 
   /** Listening practice: hide the line until `reveal(true)`. */
@@ -208,7 +232,11 @@ export class Overlay {
   private readonly onMedia = (e: Event) => {
     if (e.type === 'seeking') this.held = null;
     if (e.type === 'play') {
-      if (this.card) this.closeCard(false); // you pressed play: the card's done
+      // Still paused: a late event from a play we've since paused (W or a word click right after resuming).
+      if (!this.video?.paused) {
+        if (this.card || this.selection) this.closeCard(false); // you pressed play: the card's done
+        this.pausedByCard = this.pausedBySelection = false;
+      }
       this.held = null;
       if (this.revealedByStudy) {
         this.revealedByStudy = false;
@@ -355,6 +383,7 @@ export class Overlay {
     const key = lines.map((l) => `${l.unsure ? '?' : ''}${l.partial ? '~' : ''}${l.text}`).join('\u0000');
     if (key === this.lastRendered) return;
     this.lastRendered = key;
+    if (this.selection && !this.card) this.leaveSelection(false); // its word is about to be replaced
     this.subsEl.replaceChildren(
       ...lines.map(({ text, unsure, partial }) => {
         const line = document.createElement('div');
@@ -384,8 +413,21 @@ export class Overlay {
     for (const t of tokens) {
       if (t.start > at) parts.push(document.createTextNode(text.slice(at, t.start)));
       const span = document.createElement('span');
-      span.className = isMarked(t, text, words.markAbove) ? 'w mark' : 'w';
-      span.textContent = text.slice(t.start, t.start + t.length);
+      const marked = isMarked(t, text, words.markAbove);
+      span.className = marked ? 'w mark' : 'w';
+      const surface = text.slice(t.start, t.start + t.length);
+      const mode = this.style.furigana;
+      if (t.reading && (mode === 'all' || (mode === 'hard' && marked))) {
+        for (const [part, reading] of furigana(surface, t.reading)) {
+          if (!reading) {
+            span.append(part);
+            continue;
+          }
+          const ruby = el('ruby', '', part);
+          ruby.append(el('rt', '', reading));
+          span.append(ruby);
+        }
+      } else span.textContent = surface;
       span.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -398,6 +440,81 @@ export class Overlay {
     line.replaceChildren(...parts);
   }
 
+  /** W selects a word of the shown line; ← → move, Enter opens its card, Esc (or W) leaves. */
+  private onSelectionKey(e: KeyboardEvent): void {
+    if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
+    const from = e.composedPath()[0];
+    if (from instanceof HTMLElement && (from.isContentEditable || from.matches('input, textarea, select'))) return;
+    // Card open: its buttons get the keys; Esc is handled with the card's own.
+    if (this.card) return;
+    // Focus went elsewhere (Tab, a page script): selection is over; leave focus where it is.
+    if (this.selection && this.host?.shadowRoot?.activeElement !== this.selection.word) {
+      this.selection.back = null;
+      this.leaveSelection(false);
+    }
+    const sel = this.selection;
+    const words = [...(this.subsEl?.querySelectorAll<HTMLElement>('.w') ?? [])];
+    if (!sel) {
+      if (e.code !== 'KeyW' || e.repeat || !words[0] || !this.video || this.subsEl!.classList.contains('hide')) return;
+      const back = document.activeElement;
+      if (!this.select(words[0], back)) return;
+      if (!this.video.paused) {
+        this.video.pause(); // the line must stay while you move along it
+        this.pausedBySelection = true;
+      }
+    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      const next = words[words.indexOf(sel.word) + (e.code === 'ArrowRight' ? 1 : -1)];
+      if (next) this.select(next, sel.back);
+    } else if (e.key === 'Enter') {
+      if (!e.repeat) sel.word.click();
+    } else if (e.key === 'Escape' || e.code === 'KeyW') this.leaveSelection(true);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** Focuses `word`; false when it can't take focus (outside a fullscreen <video>). */
+  private select(word: HTMLElement, back: Element | null): boolean {
+    word.tabIndex = -1;
+    word.focus({ preventScroll: true });
+    if (this.host?.shadowRoot?.activeElement !== word) return false;
+    this.unmarkSelection();
+    word.classList.add('sel');
+    word.setAttribute('aria-current', 'true');
+    this.selection = { word, back };
+    return true;
+  }
+
+  private unmarkSelection(): void {
+    const word = this.selection?.word;
+    word?.classList.remove('sel');
+    word?.removeAttribute('aria-current');
+    word?.removeAttribute('tabindex');
+  }
+
+  /** Ends keyboard selection and gives focus back; `resume` plays again if selecting paused the video. */
+  private leaveSelection(resume: boolean): void {
+    const sel = this.selection;
+    if (!sel) return;
+    this.unmarkSelection();
+    this.selection = null;
+    (this.host?.shadowRoot?.activeElement as HTMLElement | null)?.blur();
+    if (sel.back instanceof HTMLElement && sel.back !== document.body && sel.back.isConnected) {
+      sel.back.focus({ preventScroll: true });
+    }
+    if (resume && this.pausedBySelection && this.video?.paused) void this.video.play().catch(() => {});
+    this.pausedBySelection = false;
+  }
+
+  /** Esc or ✕: back to the selected word when the card was opened from the keyboard. */
+  private dismissCard(): void {
+    const word = this.selection?.word;
+    if (!word?.isConnected) return this.closeCard(true);
+    this.card?.remove();
+    this.card = null;
+    word.focus({ preventScroll: true });
+  }
+
   private async openCard(text: string, start: number): Promise<void> {
     const v = this.video;
     if (!this.words || !this.wrapEl || !v) return;
@@ -405,8 +522,15 @@ export class Overlay {
       v.pause();
       this.pausedByCard = true;
     }
+    // Opened with Enter on the selected word (a click with the mouse ends the selection).
+    const selected = this.selection?.word;
+    const fromKeys = !!selected && this.host?.shadowRoot?.activeElement === selected;
+    if (selected && !fromKeys) {
+      this.pausedByCard ||= this.pausedBySelection; // the card now owes the resume
+      this.leaveSelection(false);
+    }
     const match = await this.words.lookup(text, start);
-    if (!this.wrapEl) return;
+    if (!this.wrapEl || (fromKeys && this.selection?.word !== selected)) return; // selection left meanwhile
     this.card?.remove();
     const card = el('div', 'card');
     card.setAttribute('role', 'dialog');
@@ -415,9 +539,13 @@ export class Overlay {
     close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.closeCard(true);
+      this.dismissCard();
     });
     card.append(close);
+    // Enter and Space belong to the card's buttons, not the page's player.
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    });
     const first = match?.entries[0];
     if (match?.name) {
       // 久美子: a name, not 久 + 美 + 子. Its meaning as an ordinary word (滝 = waterfall) follows.
@@ -448,6 +576,7 @@ export class Overlay {
         const words = this.words;
         save.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (this.selection) card.focus(); // a disabled button drops keyboard focus
           words.saveWord!({
             word: first.k[0] ?? first.r[0] ?? match.term,
             reading: first.r[0],
@@ -473,6 +602,31 @@ export class Overlay {
         card.append(ex);
       }
     }
+    const spoken = match?.name?.reading ?? first?.r[0] ?? text.slice(start, start + (match?.length ?? 1));
+    const speak = el('button', 'speak');
+    updateSpeak(speak);
+    speak.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const voice = japaneseVoice(speechSynthesis.getVoices());
+      if (!voice) return updateSpeak(speak);
+      const u = new SpeechSynthesisUtterance(spoken);
+      u.voice = voice;
+      u.lang = 'ja-JP';
+      speechSynthesis.cancel(); // pressing twice restarts, doesn't queue
+      speechSynthesis.speak(u);
+    });
+    card.append(speak);
+    if (match?.grammar?.length) {
+      const gr = el('div', 'ex grammar');
+      gr.setAttribute('aria-label', 'Grammar in this line');
+      gr.append(el('h4', '', 'Grammar in this line'));
+      for (const p of match.grammar) {
+        const row = el('div');
+        row.append(el('b', '', p.pattern), el('span', 'tag', `N${p.level}`), ' ', el('span', 'en', p.meaning));
+        gr.append(row);
+      }
+      card.append(gr);
+    }
     if (match?.episode?.length) {
       // Other lines with this word: click one to hear it in context.
       const ep = el('div', 'ex');
@@ -493,15 +647,27 @@ export class Overlay {
     }
     this.wrapEl.insertBefore(card, this.subsEl);
     this.card = card;
+    if (fromKeys) {
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true });
+    }
   }
 
-  /** Closes the card; `resume` plays again if opening it paused the video. */
+  /** Closes the card (and any selection); `resume` plays again if they paused the video. */
   private closeCard(resume: boolean): void {
     this.card?.remove();
     this.card = null;
     if (resume && this.pausedByCard && this.video?.paused) void this.video.play().catch(() => {});
     this.pausedByCard = false;
+    this.leaveSelection(resume);
   }
+}
+
+/** The Speak button's label: off, with the reason, when no Japanese voice is installed. */
+function updateSpeak(button: HTMLButtonElement): void {
+  const ok = !!japaneseVoice(window.speechSynthesis?.getVoices() ?? []);
+  button.disabled = !ok;
+  button.textContent = ok ? 'Speak' : 'Speak (no Japanese voice installed)';
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {

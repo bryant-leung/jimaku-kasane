@@ -101,7 +101,7 @@ const BACKUP_KEYS: Record<string, Rule> = {
   [LOG_ABOVE_KEY]: setting(num),
   [PER_EPISODE_KEY]: setting(num),
   [MARK_ABOVE_KEY]: setting(num),
-  [SUB_STYLE_KEY]: setting(shape({ scale: num, raise: num, box: bool })),
+  [SUB_STYLE_KEY]: setting(shape({ scale: num, raise: num, box: bool, furigana: opt(oneOf('off', 'hard', 'all')) })),
   [LISTEN_MODE_KEY]: setting(bool),
   [STUDY_MODE_KEY]: setting(bool),
   [ENABLED_KEY]: setting(bool),

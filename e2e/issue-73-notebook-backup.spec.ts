@@ -73,7 +73,7 @@ const DATA = {
   markAbove: 3,
   notebookLogAbove: 2,
   notebookPerEpisode: 20,
-  subStyle: { scale: 120, raise: 5, box: true },
+  subStyle: { scale: 120, raise: 5, box: true, furigana: 'hard' },
   listenMode: true,
   studyMode: true,
   showSubs: false,
