@@ -13,11 +13,14 @@
         :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #8ab4ff; --error: #ff98a4; }
       }
       [hidden] { display: none !important; }
-      body { width: 340px; box-sizing: border-box; margin: 0; padding: 12px; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+      body { position: relative; overflow: hidden; width: 440px; box-sizing: border-box; margin: 0; padding: 16px 16px 0; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
       h1 { font-size: 16px; margin: 0 0 2px; }
       h2 { font-size: 13px; margin: 0 0 6px; }
-      .brand { display: flex; align-items: center; gap: 10px; }
-      .brand img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
+      /* Decorations: out of the layout and the tab order, behind nothing that matters. */
+      .brand { min-height: 96px; padding-right: 110px; }
+      .art { position: absolute; pointer-events: none; user-select: none; }
+      #art-ibuki { top: 8px; right: 14px; width: 96px; height: auto; }
+      #art-botan { display: block; margin: 0 0 0 auto; width: 84px; height: 120px; object-fit: cover; object-position: 50% 42%; padding-right: 8px; }
       #version { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
       section { margin-top: 12px; }
       p { margin: 4px 0; }
@@ -67,10 +70,10 @@
   </head>
   <body>
     <div class="brand">
-      <img src="/art/ibuki.jpg" alt="" width="40" height="40">
+      <img id="art-ibuki" class="art" src="/art/ibuki.webp" alt="" width="96" height="133">
       <h1>JimakuKasane 字幕重ね</h1>
+      <p id="version"></p>
     </div>
-    <p id="version"></p>
 
     <section id="now" aria-labelledby="now-heading">
       <h2 id="now-heading">Now watching</h2>
@@ -229,6 +232,7 @@
           Dictionary: JMdict © EDRDG; JLPT levels: Jonathan Waller. Both CC BY-SA 4.0.</p>
       </fieldset>
     </details>
+    <img id="art-botan" src="/art/botan.webp" alt="" width="84" height="120">
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
