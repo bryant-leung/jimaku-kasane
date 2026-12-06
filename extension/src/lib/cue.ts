@@ -22,7 +22,7 @@ export function activeCues(cues: readonly Cue[], t: number): Cue[] {
 /** Pressing replay this soon after a line starts goes to the line before it (like a music player's ⏮). */
 const REPLAY_PREVIOUS_WITHIN_S = 1;
 /** Start a little before the line so its first syllable isn't clipped. */
-const REPLAY_LEAD_S = 0.15;
+export const REPLAY_LEAD_S = 0.15;
 
 /**
  * Video time to jump to for "replay the current line": the start of the latest line that has

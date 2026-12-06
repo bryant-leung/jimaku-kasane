@@ -161,7 +161,7 @@ test.describe('popup redesign', () => {
     await expect(saved).toBeVisible();
     expect((await saved.boundingBox())!.height).toBeLessThan(24); // one line
     await popup.getByText('Shortcuts', { exact: true }).click();
-    await expect(popup.locator('#shortcuts').getByRole('row')).toHaveCount(6);
+    await expect(popup.locator('#shortcuts').getByRole('row')).toHaveCount(7);
     await popup.getByText('Settings', { exact: true }).click();
     expect(await popup.locator('#settings legend').allTextContents()).toEqual(['Source', 'Appearance', 'Vocabulary']);
   });
