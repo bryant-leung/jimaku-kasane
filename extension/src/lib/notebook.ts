@@ -45,6 +45,9 @@ export const DEFAULT_LOG_ABOVE = 3;
 export const LEARNED_KEY = 'notebookLearned';
 /** When each word was marked learned (ms), for "learned this week". */
 export const LEARNED_AT_KEY = 'notebookLearnedAt';
+/** Your own notes by dictionary form: they stay when a word's sightings are deleted. */
+export const NOTES_KEY = 'notebookNotes';
+export const NOTE_MAX = 10_000;
 /** Words you chose to ignore (dictionary forms): not logged, not underlined, hidden with the learned ones. */
 export const IGNORED_KEY = 'notebookIgnored';
 /** Safety valve: a dense episode can't flood the notebook. */
