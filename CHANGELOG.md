@@ -4,6 +4,9 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 
 ## Unreleased
 
+### Added
+- Notebook **Back up** and **Restore**: one file with the notebook, screenshots, learned words, saved lines, history, offsets and settings (never the Jimaku key). Restoring merges without deleting or overwriting, and a bad file changes nothing (#73).
+
 ### Fixed
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
 
