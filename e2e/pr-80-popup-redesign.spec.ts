@@ -2,7 +2,7 @@
  * Popup redesign: site switch, light/dark theme, "Now watching" card, timing block, section order
  * and the new-words preview. One test per scope item.
  *
- * Run: npm run test:e2e -- e2e/pr-ui-popup.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-80-popup-redesign.spec.ts
  * (POPUP_SHOTS=<dir> also keeps the light and dark screenshots there.)
  */
 import path from 'node:path';
