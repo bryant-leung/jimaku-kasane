@@ -11,7 +11,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 ### Added
 - The popup follows the system's light or dark theme.
 - "New words this episode": the planned words with reading, meaning and level.
-- Furigana on the Japanese line: off (default), hard words only (the underlined ones) or every word with kanji (Settings → Japanese line).
+- Furigana on the Japanese line: off (default), hard words only (the underlined ones) or every word with kanji (Settings → Appearance).
 - The word card lists the N2/N1 grammar points found in the clicked line.
 - A Speak button on the word card, using a Japanese voice installed on your computer (never an online one).
 - Keyboard word selection: `W`, then `←` / `→`, `Enter` for the card, `Esc` to leave.

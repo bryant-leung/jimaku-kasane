@@ -161,7 +161,7 @@ The notebook uses the same rules with its own setting.
 
 ### Furigana
 
-Settings → *Japanese line → Furigana* puts readings above the kanji: **Off** (default), **Hard words only** (the words that get underlined, so nothing shows with underlines off) or **All words with kanji**. Only the kanji get a reading (弄んでいる → 弄(もてあそ)んでいる). Readings come from the word splitter and can be wrong for names and unusual readings.
+Settings → *Appearance → Furigana* puts readings above the kanji: **Off** (default), **Hard words only** (the words that get underlined, so nothing shows with underlines off) or **All words with kanji**. Only the kanji get a reading (弄んでいる → 弄(もてあそ)んでいる). Readings come from the word splitter and can be wrong for names and unusual readings.
 
 ### Replay a line: `R`
 
