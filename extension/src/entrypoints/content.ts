@@ -1,4 +1,4 @@
-import { LEARNED_AT_KEY, LEARNED_KEY, SHOT_WIDTH } from '@/lib/notebook';
+import { IGNORED_KEY, LEARNED_AT_KEY, LEARNED_KEY, SHOT_WIDTH } from '@/lib/notebook';
 import { browser } from 'wxt/browser';
 import { currentCue, replayTarget, type Cue } from '@/lib/cue';
 import { parseEpisodeTitle } from '@/lib/episode';
@@ -304,8 +304,11 @@ export default defineContentScript({
     });
     const markAbove = (s: Record<string, unknown>) =>
       typeof s[MARK_ABOVE_KEY] === 'number' ? (s[MARK_ABOVE_KEY] as number) : DEFAULT_MARK_ABOVE;
-    void browser.storage.local.get([MARK_ABOVE_KEY, LEARNED_KEY]).then((s) => {
-      known = new Set((s[LEARNED_KEY] as string[] | undefined) ?? []);
+    // Words you know or ignore are not underlined.
+    const knownIn = (s: Record<string, unknown>) =>
+      new Set([...((s[LEARNED_KEY] as string[] | undefined) ?? []), ...((s[IGNORED_KEY] as string[] | undefined) ?? [])]);
+    void browser.storage.local.get([MARK_ABOVE_KEY, LEARNED_KEY, IGNORED_KEY]).then((s) => {
+      known = knownIn(s);
       overlay.setWords(wordTools(markAbove(s)));
     });
     const styleOf = (v: unknown): SubStyle => ({ ...DEFAULT_SUB_STYLE, ...(v as Partial<SubStyle> | undefined) });
@@ -718,9 +721,11 @@ export default defineContentScript({
       if (area === 'local' && changes[SUB_STYLE_KEY]) overlay.setStyle(styleOf(changes[SUB_STYLE_KEY].newValue));
       if (area === 'local' && changes[LISTEN_MODE_KEY]) overlay.setListenMode(changes[LISTEN_MODE_KEY].newValue === true);
       if (area === 'local' && changes[STUDY_MODE_KEY]) overlay.setStudyMode(changes[STUDY_MODE_KEY].newValue === true);
-      if (area === 'local' && changes[LEARNED_KEY]) {
-        known = new Set((changes[LEARNED_KEY].newValue as string[] | undefined) ?? []);
-        overlay.setWords(wordTools(markedAbove));
+      if (area === 'local' && (changes[LEARNED_KEY] || changes[IGNORED_KEY])) {
+        void browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]).then((s) => {
+          known = knownIn(s);
+          overlay.setWords(wordTools(markedAbove));
+        });
       }
       if (area === 'local' && changes[MARK_ABOVE_KEY]) {
         overlay.setWords(wordTools(markAbove({ [MARK_ABOVE_KEY]: changes[MARK_ABOVE_KEY].newValue })));
