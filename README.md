@@ -23,7 +23,7 @@
 
 > 字幕 *jimaku* = subtitles · 重ね *kasane* = layering. An independent personal project; not affiliated with [Jimaku](https://jimaku.cc), which it uses as one of its subtitle sources.
 
-A Chrome extension for Japanese learners who watch anime with burned-in English subtitles. It adds a **Japanese subtitle line** under the English one, keeps it in time with the video, and turns it into a study tool: click any word for its meaning, replay or save lines, pause after each line, or hide the line to practise listening.
+A Chrome extension for Japanese learners who watch anime with burned-in English subtitles. It adds a **Japanese subtitle line** under the English one, keeps it in time with the video, and turns it into a study tool: click any word for its meaning, replay, loop or save lines, pause after each line, or hide the line to practise listening.
 
 Open an episode and it does the rest: finds the show and episode, fetches the Japanese subtitles and syncs them to the audio, with no clicks. When nobody has published Japanese subtitles yet (e.g. on release day), an optional local server transcribes the episode with Whisper.
 
@@ -167,6 +167,10 @@ Settings → *Appearance → Furigana* puts readings above the kanji: **Off** (d
 
 Jumps back to the start of the line being shown and plays. Press it again right away for the line before (like ⏮). Handy for shadowing.
 
+### Loop a line: `L`
+
+Repeats the line being shown (or the last one) until you press `L` again. It follows the subtitle offset, and study mode doesn't pause inside a loop. Seeking well away from the line (more than 2 s), new subtitles, another video or switching the extension off also end it. Not for live Whisper lines.
+
 ### Save for review / Anki: `S`
 
 `S` saves the line on screen with the show, episode and time. In the dictionary card, **Save** saves the word with its reading, its meaning and the line it's in.
@@ -225,6 +229,7 @@ The keys work whether focus is on the page or inside the player's iframe, and ar
 | `Shift` + `[` / `]` | 1 s earlier / later |
 | `\` | Reset offset to 0 |
 | `R` | Replay the current line (twice quickly: the line before) |
+| `L` | Loop the current line (again: stop) |
 | `S` | Save the current line for review |
 | hold `H` | Show the line (listening practice) |
 | `W` | Select a word of the line with the keyboard (focus must be in the video's frame) |
@@ -316,7 +321,7 @@ Whisper vs this file: 42 lines, 980 chars · error rate 18.2% (before name corre
   - a few everyday words are on Waller's N1 list (e.g. 俺) and get underlined;
   - the first line after the extension wakes takes a second or two to split (the parser's dictionary loads).
 - Clicking words works in fullscreen when the player makes its own box fullscreen (most players, including Kwik). If a player makes the bare `<video>` fullscreen, lines still show but can't be clicked; leave fullscreen to look words up.
-- `R`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded, `W` while a line is on screen, and `←`, `→`, `Enter` and `Esc` only while selecting words; a site that uses those keys loses them then.
+- `R`, `L`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded (`L` not with live lines), `W` while a line is on screen, and `←`, `→`, `Enter` and `Esc` only while selecting words; a site that uses those keys loses them then.
 - The extension is about 66 MB: the ONNX runtime for the voice detector, the offline dictionary and the word splitter's dictionary.
 
 ---

@@ -274,6 +274,7 @@ const HANDLED = new Set<string | undefined>([
   'prep-stop',
   'viewer-seeked',
   'replay-line',
+  'loop-line',
   'page-track',
   'save-line',
   'reveal',
@@ -1319,6 +1320,12 @@ async function handle(
     case 'replay-line': {
       if (senderTab !== undefined) {
         await browser.tabs.sendMessage(senderTab, { type: 'replay-line' } satisfies AutoSyncMessage).catch(() => {});
+      }
+      return null;
+    }
+    case 'loop-line': {
+      if (senderTab !== undefined) {
+        await browser.tabs.sendMessage(senderTab, { type: 'loop-line' } satisfies AutoSyncMessage).catch(() => {});
       }
       return null;
     }
