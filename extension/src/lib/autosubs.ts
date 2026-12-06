@@ -317,7 +317,7 @@ export type AutoResult =
       /** URL of the file that was loaded. */
       fileUrl: string;
     }
-  | { ok: false; state: 'no-key' | 'not-found' | 'error'; message: string; anilistId?: number; noFile?: boolean };
+  | { ok: false; state: 'no-key' | 'not-found' | 'error'; message: string; anilistId?: number; noFile?: boolean; httpStatus?: number };
 
 export async function resolveSubs(
   http: Http,
@@ -358,6 +358,6 @@ export async function resolveSubs(
     };
   } catch (e) {
     const message = httpFailure(e) ?? `Lookup failed for ${label} (${e instanceof Error ? e.message : String(e)}).`;
-    return { ok: false, state: 'error', message };
+    return { ok: false, state: 'error', message, httpStatus: e instanceof HttpError ? e.status : undefined };
   }
 }

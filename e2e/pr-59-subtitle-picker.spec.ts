@@ -125,7 +125,7 @@ test.describe('choosing a Jimaku file', () => {
     expect(requests).not.toContain(DOWNLOAD_URL); // only the chosen file is downloaded
 
     await select.selectOption(DOWNLOAD_URL);
-    await expect(popup.getByRole('status')).toHaveText(`Loaded ${TV} (4 cues)`);
+    await expect(popup.locator('#status')).toHaveText(`Loaded ${TV} (4 cues)`);
     await expect(popup.getByText(/^Auto: Loaded S2 - 17\.srt from Jimaku/)).toBeVisible();
     await expect(select).toHaveValue(DOWNLOAD_URL);
     await setTime(playerFrame(page), 2);
@@ -149,7 +149,7 @@ test.describe('choosing a Jimaku file', () => {
     await expect.poll(() => requests.includes(DOWNLOAD_URL)).toBe(true);
 
     const popup = await openPopup(context, extensionId, page);
-    await expect(popup.getByRole('status')).toHaveText(`Loaded ${TV} (4 cues)`);
+    await expect(popup.locator('#status')).toHaveText(`Loaded ${TV} (4 cues)`);
     await expect(popup.getByLabel(/^Jimaku file/)).toHaveValue(DOWNLOAD_URL);
     expect(requests).not.toContain(DOWNLOAD_URL_WEB);
   });
@@ -166,7 +166,7 @@ test.describe('choosing a Jimaku file', () => {
     await select.selectOption(DOWNLOAD_URL_SIGNS);
     await expect(popup.getByText(/^Auto: Couldn't load S2 - 17 \[Signs\]\.ass/)).toBeVisible();
     await expect.poll(() => requests.includes(DOWNLOAD_URL_SIGNS)).toBe(true);
-    await expect(popup.getByRole('status')).toHaveText(`Loaded ${WEB} (2 cues)`);
+    await expect(popup.locator('#status')).toHaveText(`Loaded ${WEB} (2 cues)`);
     await expect(select).toHaveValue(DOWNLOAD_URL_WEB);
     expect(await readPicks(context)).toEqual({});
   });
@@ -189,12 +189,12 @@ test.describe('choosing a Jimaku file', () => {
     await select.selectOption(DOWNLOAD_URL);
     await expect(select).toBeDisabled();
     await loadFile(popup, 'sample.ass');
-    await expect(popup.getByRole('status')).toHaveText(/^Loaded sample\.ass/);
+    await expect(popup.locator('#status')).toHaveText(/^Loaded sample\.ass/);
     await expect(select).toBeHidden(); // the Jimaku list no longer applies
     release();
     await expect(select).toBeEnabled(); // the pick has finished
     expect(requests).toContain(DOWNLOAD_URL);
-    await expect(popup.getByRole('status')).toHaveText(/^Loaded sample\.ass/);
+    await expect(popup.locator('#status')).toHaveText(/^Loaded sample\.ass/);
     await setTime(playerFrame(page), 2);
     await expect(overlayIn(player(page))).toHaveText('こんにちは');
     expect(await readPicks(context)).toEqual({});
@@ -208,11 +208,11 @@ test.describe('choosing a Jimaku file', () => {
     await page.goto(`${SITE}/pahe`);
     const popup = await openPopup(context, extensionId, page);
     await expect(popup.getByText(/from Jimaku \(offset \+3\.6s from your last episode\)$/)).toBeVisible();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+3.6s');
+    await expect(popup.locator('#offset')).toHaveText('+3.6s');
 
     await popup.getByLabel(/^Jimaku file/).selectOption(DOWNLOAD_URL);
     await expect(popup.getByText(/^Auto: Loaded S2 - 17\.srt from Jimaku$/)).toBeVisible();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
   });
 
   test('one file: no file list in the popup', async ({ context, extensionId }) => {

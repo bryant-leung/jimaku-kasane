@@ -4,7 +4,7 @@ import { MIN_CONFIDENCE } from '@/lib/sync';
 import { loadTokenizer, type Morph } from '@/lib/tokenizer';
 import { groupWords, type WordGroup } from '@/lib/words';
 import { GrammarMatcher, type GrammarMatch } from '@/lib/grammar';
-import { DEFAULT_PER_EPISODE, episodeCandidates, PER_EPISODE_KEY, planEpisode, wordOf } from '@/lib/episode-plan';
+import { DEFAULT_PER_EPISODE, episodeCandidates, PER_EPISODE_KEY, planEpisode, wordOf, type PlanReply } from '@/lib/episode-plan';
 import {
   addEntries,
   countEntries,
@@ -426,7 +426,7 @@ async function autoLoad(tabId: number, force: boolean): Promise<void> {
     } else if (res.state === 'not-found') {
       await startLive(tabId, info, key, res.anilistId, res.message, res.noFile, status);
     } else {
-      await status({ state: res.state, message: res.message });
+      await status({ state: res.state, message: res.message, httpStatus: res.httpStatus });
     }
   }
 }
@@ -685,7 +685,7 @@ async function episodeLines(tabId: number, line: string, g: WordGroup): Promise<
 // --- Study notebook: hard words logged with their line and a screenshot (lib/notebook.ts) ---
 
 /** Each subtitle file's plan: its most useful hard words (lib/episode-plan.ts), by settings. */
-const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number } | null>>();
+const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number; words: PlanReply['words'] } | null>>();
 async function planFor(state: SubsState, logAbove: number) {
   const size = ((await browser.storage.local.get(PER_EPISODE_KEY))[PER_EPISODE_KEY] as number | undefined) ?? DEFAULT_PER_EPISODE;
   const key = `${state.fileKey}|${logAbove}|${size}`;
@@ -696,7 +696,10 @@ async function planFor(state: SubsState, logAbove: number) {
         const morph = await loadMorph();
         if (!morph) return null;
         const real = await episodeCandidates(dictionary, morph, state.cues.filter((c) => !c.partial).map((c) => c.text), logAbove);
-        return { chosen: planEpisode(real, size), candidates: real.length };
+        const chosen = planEpisode(real, size);
+        const byWord = new Map(real.map((c) => [c.word, c]));
+        const words = [...chosen].map((w) => byWord.get(w)!).map(({ word, reading, meaning, level }) => ({ word, reading, meaning, level }));
+        return { chosen, candidates: real.length, words };
       })(),
     );
     if (plans.size > 20) plans.delete(plans.keys().next().value!);
@@ -1271,7 +1274,7 @@ async function handle(
       if (!state || state.live) return null;
       const logAbove = ((await browser.storage.local.get(LOG_ABOVE_KEY))[LOG_ABOVE_KEY] as number | undefined) ?? DEFAULT_LOG_ABOVE;
       const plan = logAbove ? await planFor(state, logAbove).catch(() => null) : null;
-      return plan && { candidates: plan.candidates, chosen: plan.chosen.size };
+      return plan && ({ candidates: plan.candidates, chosen: plan.chosen.size, words: plan.words } satisfies PlanReply);
     }
     case 'notebook-count':
       return countEntries().catch(() => 0);
