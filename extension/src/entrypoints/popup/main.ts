@@ -1,10 +1,11 @@
 import { DEFAULT_LOG_ABOVE, LOG_ABOVE_KEY } from '@/lib/notebook';
-import { DEFAULT_PER_EPISODE, PER_EPISODE_KEY } from '@/lib/episode-plan';
+import { DEFAULT_PER_EPISODE, PER_EPISODE_KEY, type PlanReply } from '@/lib/episode-plan';
+import type { EpisodeInfo } from '@/lib/episode';
 import { browser } from 'wxt/browser';
 import { parseSubtitleFile } from '@/lib/parse';
 import { describeStats } from '@/lib/compare';
 import { SAVED_CARDS_KEY, toAnkiTsv, type SavedCard } from '@/lib/cards';
-import { HISTORY_KEY, type HistoryEntry } from '@/lib/history';
+import { HISTORY_KEY, sourceOf, type HistoryEntry } from '@/lib/history';
 import {
   DISABLED_SITES_KEY,
   PREPARE_AHEAD_KEY,
@@ -45,6 +46,7 @@ const fileInput = $<HTMLInputElement>('#file');
 const statusEl = $<HTMLParagraphElement>('#status');
 const errorEl = $<HTMLParagraphElement>('#error');
 const controls = $<HTMLFieldSetElement>('#offset-controls');
+const timingHint = $<HTMLParagraphElement>('#timing-hint');
 const offsetEl = $<HTMLSpanElement>('#offset');
 const autoEl = $<HTMLParagraphElement>('#auto');
 const filePick = $<HTMLDivElement>('#file-pick');
@@ -59,6 +61,7 @@ let fileKey: string | null = null;
 let current: SubsState | null = null;
 let shownAuto: AutoStatus | undefined;
 let switchedOn = true;
+let pageInfo: EpisodeInfo | undefined;
 let offset = 0;
 
 /** Tab to control: `?tabId=` (tests, or a popup opened as a page), else the active tab. */
@@ -82,9 +85,11 @@ async function showState(state: SubsState | null): Promise<void> {
   fileKey = state?.fileKey ?? null;
   current = state;
   showEnabled();
-  controls.disabled = !state;
+  controls.hidden = !state;
+  timingHint.hidden = !!state;
   compareBox.hidden = !state || !!state.live; // needs a real file to score against
   statusEl.textContent = state ? `Loaded ${state.fileName} (${state.cues.length} cues)` : 'No subtitles loaded';
+  showNow();
   offset = 0;
   if (fileKey) {
     const key = offsetKey(fileKey);
@@ -96,6 +101,39 @@ async function showState(state: SubsState | null): Promise<void> {
   void showSyncLog();
   void showPaused();
 }
+
+/** Why this tab has no subtitles, and what to do about it; null when there is nothing wrong. */
+function failureOf(status: AutoStatus | undefined, subs: SubsState | null): [reason: string, next: string] | null {
+  if (!status || status.state === 'loaded' || status.state === 'searching') return null;
+  // Your own file, or lines for this very episode (e.g. live transcription), are on screen.
+  if (subs && (!subs.episodeKey || subs.episodeKey === status.key)) return null;
+  if (status.state === 'no-key') return ['No Jimaku API key', 'Next: paste your key below; it looks again by itself.'];
+  if (status.key.startsWith('title|')) return ['No episode detected', 'Next: load a subtitle file yourself (below).'];
+  if (status.state === 'error') {
+    if (status.httpStatus === 401) return ['Your API key was rejected', 'Next: paste a new key below.'];
+    if (status.httpStatus === 429) return ['Too many requests', 'Next: wait a minute, then press Check Jimaku again.'];
+    return ['Could not get the subtitles', 'Next: press Check Jimaku again, or load your own file.'];
+  }
+  const next = 'check again later, run the local Whisper server to transcribe, or load your own file.';
+  return status.noFile
+    ? ['No file on Jimaku for this episode', `Next: ${next}`]
+    : ['AniList does not know this show', `Next: check the page title; or ${next}`];
+}
+
+const SOURCE_LABEL = { jimaku: 'Jimaku', whisper: 'Whisper AI', file: 'your file', page: 'page' } as const;
+
+/** The "Now watching" card: episode, where the lines come from, and what went wrong. */
+function showNow(): void {
+  $<HTMLParagraphElement>('#now-title').textContent = pageInfo ? `${pageInfo.title} · Episode ${pageInfo.episode}` : 'Episode unknown';
+  const source = $<HTMLParagraphElement>('#now-source');
+  source.hidden = !current;
+  source.textContent = current ? `Source: ${SOURCE_LABEL[sourceOf(current)]}` : '';
+  const failure = failureOf(shownAuto, current);
+  $<HTMLDivElement>('#failure').hidden = !failure;
+  $<HTMLElement>('#failure-reason').textContent = failure?.[0] ?? '';
+  $<HTMLSpanElement>('#failure-next').textContent = failure?.[1] ?? '';
+}
+showNow();
 
 async function setOffset(next: number): Promise<void> {
   if (!fileKey) return;
@@ -277,7 +315,7 @@ clearBtn.addEventListener('click', () => {
 });
 
 // --- History: recent episodes, where their subtitles came from, and the offset used ---
-const SOURCE_LABEL = { jimaku: 'Jimaku', whisper: 'Whisper', file: 'your file', page: "the page's own subtitles" } as const;
+const HISTORY_SOURCE = { jimaku: 'Jimaku', whisper: 'Whisper', file: 'your file', page: "the page's own subtitles" } as const;
 async function showHistory(): Promise<void> {
   const list = ((await browser.storage.local.get(HISTORY_KEY))[HISTORY_KEY] as HistoryEntry[] | undefined) ?? [];
   const offsets = await browser.storage.local.get(list.map((e) => offsetKey(e.fileKey)));
@@ -293,7 +331,7 @@ async function showHistory(): Promise<void> {
         name.href = e.url;
         name.target = '_blank';
       }
-      li.append(name, ` · ${SOURCE_LABEL[e.source]}${typeof off === 'number' && off !== 0 ? ` · offset ${formatOffset(off)}` : ''} · ${when}`);
+      li.append(name, ` · ${HISTORY_SOURCE[e.source]}${typeof off === 'number' && off !== 0 ? ` · offset ${formatOffset(off)}` : ''} · ${when}`);
       return li;
     }),
   );
@@ -322,6 +360,7 @@ function showAuto(status: AutoStatus | undefined): void {
   showEnabled();
   autoEl.hidden = !status;
   autoEl.textContent = status ? `Auto: ${status.message}` : '';
+  showNow();
   // Only an episode lookup that found nothing (or failed) is worth re-checking.
   recheckBtn.hidden = !status || !['not-found', 'error'].includes(status.state) || status.key.startsWith('title|');
   const live = !!status?.message.includes('Transcribing live');
@@ -390,7 +429,7 @@ void browser.storage.local.get(MARK_ABOVE_KEY).then((s) => {
 markSelect.addEventListener('change', () => void browser.storage.local.set({ [MARK_ABOVE_KEY]: Number(markSelect.value) }));
 aheadBox.addEventListener('change', () => void browser.storage.local.set({ [PREPARE_AHEAD_KEY]: aheadBox.checked }));
 const siteRow = $<HTMLLabelElement>('#site-row');
-const siteOff = $<HTMLInputElement>('#site-off');
+const siteOn = $<HTMLInputElement>('#site-on');
 enabledBox.addEventListener('change', () => {
   switchedOn = enabledBox.checked;
   void browser.storage.local.set({ [ENABLED_KEY]: switchedOn });
@@ -414,11 +453,12 @@ async function setupSwitches(tabId: number): Promise<void> {
   const host = (await browser.tabs.sendMessage(tabId, { type: 'get-host' }, { frameId: 0 }).catch(() => null)) as string | null;
   if (!host) return; // e.g. chrome:// pages
   $<HTMLSpanElement>('#site-name').textContent = host;
-  siteOff.checked = ((s[DISABLED_SITES_KEY] as string[] | undefined) ?? []).includes(host);
+  // Ticked = on here; storage keeps the list of sites you switched off.
+  siteOn.checked = !((s[DISABLED_SITES_KEY] as string[] | undefined) ?? []).includes(host);
   siteRow.hidden = false;
-  siteOff.addEventListener('change', async () => {
+  siteOn.addEventListener('change', async () => {
     const list = ((await browser.storage.local.get(DISABLED_SITES_KEY))[DISABLED_SITES_KEY] as string[] | undefined) ?? [];
-    const next = siteOff.checked ? [...new Set([...list, host])] : list.filter((h) => h !== host);
+    const next = !siteOn.checked ? [...new Set([...list, host])] : list.filter((h) => h !== host);
     await browser.storage.local.set({ [DISABLED_SITES_KEY]: next });
   });
 }
@@ -432,8 +472,16 @@ void (async () => {
   // A first read that finishes after a change event would show older data; count events to tell.
   let autoEvents = 0;
   let syncEvents = 0;
+  let subsEvents = 0;
+  let pageEvents = 0;
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'session') return;
+    const page = changes[`page:${tabId}`];
+    if (page) {
+      pageEvents++;
+      pageInfo = page.newValue as EpisodeInfo | undefined;
+      showNow();
+    }
     const auto = changes[autoKey(tabId)];
     if (auto) {
       autoEvents++;
@@ -447,10 +495,15 @@ void (async () => {
     const cmp = changes[compareKey(tabId)];
     if (cmp) showCompare(cmp.newValue as CompareState | undefined);
     const subs = changes[`tab:${tabId}`];
-    if (subs) void showState((subs.newValue as SubsState | undefined) ?? null);
+    if (subs) {
+      subsEvents++;
+      void showState((subs.newValue as SubsState | undefined) ?? null);
+    }
   });
+  const page = (await browser.storage.session.get(`page:${tabId}`))[`page:${tabId}`] as EpisodeInfo | undefined;
+  if (!pageEvents) pageInfo = page;
   const state = (await browser.runtime.sendMessage({ type: 'get-subs', tabId } satisfies ExtRequest)) as SubsState | null;
-  await showState(state);
+  if (!subsEvents) await showState(state);
   const autoBefore = autoEvents;
   const auto = (await browser.storage.session.get(autoKey(tabId)))[autoKey(tabId)] as AutoStatus | undefined;
   if (autoEvents === autoBefore) showAuto(auto);
@@ -490,16 +543,35 @@ void browser.storage.local.get(PER_EPISODE_KEY).then((s) => {
   perEpisode.value = String(typeof s[PER_EPISODE_KEY] === 'number' ? s[PER_EPISODE_KEY] : DEFAULT_PER_EPISODE);
 });
 perEpisode.addEventListener('change', () => void browser.storage.local.set({ [PER_EPISODE_KEY]: Number(perEpisode.value) }));
-const planNote = $<HTMLSpanElement>('#notebook-plan');
+const planNote = $<HTMLParagraphElement>('#notebook-plan');
+const wordsBox = $<HTMLDetailsElement>('#new-words');
+let shownWords = '[]';
+/** The planned words; rebuilt only when they change, so polling doesn't reset the list's scroll. */
+function showWords(words: PlanReply['words']): void {
+  const next = JSON.stringify(words);
+  if (next === shownWords) return;
+  shownWords = next;
+  wordsBox.hidden = words.length === 0;
+  const span = (className: string, text: string) => Object.assign(document.createElement('span'), { className, textContent: text });
+  $<HTMLUListElement>('#new-words-list').replaceChildren(
+    ...words.map((w) => {
+      const li = document.createElement('li');
+      const word = Object.assign(span('word', w.word), { lang: 'ja' });
+      const reading = w.reading && w.reading !== w.word ? `${w.reading} · ` : '';
+      li.append(word, ' ', span('meta', `${reading}${w.level}`), span('meaning', w.meaning ?? ''));
+      return li;
+    }),
+  );
+}
 const showPlan = () =>
   void targetTabId()
     .then((tabId) =>
-      tabId === undefined
-        ? null
-        : (browser.runtime.sendMessage({ type: 'notebook-plan', tabId } satisfies ExtRequest) as Promise<{ candidates: number; chosen: number } | null>),
+      tabId === undefined ? null : (browser.runtime.sendMessage({ type: 'notebook-plan', tabId } satisfies ExtRequest) as Promise<PlanReply | null>),
     )
     .then((p) => {
-      planNote.textContent = !p ? '' : p.chosen < p.candidates ? `This episode: the ${p.chosen} most useful of ${p.candidates} hard words` : `This episode: all ${p.candidates} hard words`;
+      const note = !p ? '' : p.chosen < p.candidates ? `This episode: the ${p.chosen} most useful of ${p.candidates} hard words` : `This episode: all ${p.candidates} hard words`;
+      if (planNote.textContent !== note) planNote.textContent = note; // a live region: don't re-announce
+      showWords(p?.words ?? []);
     })
     .catch(() => {});
 showPlan();
