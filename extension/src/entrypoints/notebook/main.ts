@@ -372,6 +372,7 @@ function download(blob: Blob, name: string, ext: string): void {
 // Export as an Anki deck: one note per word (its newest sighting with a screenshot).
 const exportBtn = $<HTMLButtonElement>('#export-apkg');
 const exportStatus = $<HTMLSpanElement>('#export-status');
+const clozeBox = $<HTMLInputElement>('#export-cloze');
 async function exportCards(cards: WordCard[]): Promise<void> {
   const chosen = cards.map((c) => c.seen.find((s) => s.shot !== undefined) ?? c.seen[0]!);
   if (!chosen.length) return void (exportStatus.textContent = 'Nothing to export.');
@@ -384,9 +385,9 @@ async function exportCards(cards: WordCard[]): Promise<void> {
     const bytes = await buildApkg(SQL, chosen, async (id) => {
       const b = await getShot(id);
       return b ? new Uint8Array(await b.arrayBuffer()) : undefined;
-    }, Date.now(), notes);
+    }, Date.now(), notes, clozeBox.checked);
     download(new Blob([bytes], { type: 'application/octet-stream' }), 'notebook', 'apkg');
-    exportStatus.textContent = `Exported ${chosen.length} card${chosen.length === 1 ? '' : 's'}. Open the file to import it into Anki.`;
+    exportStatus.textContent = `Exported ${chosen.length} card${chosen.length === 1 ? '' : 's'}${clozeBox.checked ? ', each with a cloze card' : ''}. Open the file to import it into Anki.`;
   } catch (err) {
     exportStatus.textContent = `Export failed: ${String(err)}`;
   } finally {
