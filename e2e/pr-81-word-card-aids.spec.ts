@@ -2,7 +2,7 @@
  * Learning aids on the overlay: furigana, grammar points and a Speak button on the word card, and
  * keyboard word selection (W, ← →, Enter, Esc).
  *
- * Run: npm run test:e2e -- e2e/pr-ui-card.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-81-word-card-aids.spec.ts
  */
 import type { BrowserContext, Page } from '@playwright/test';
 import { furigana } from '../extension/src/lib/dict';
