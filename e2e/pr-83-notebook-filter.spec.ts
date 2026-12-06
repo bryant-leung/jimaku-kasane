@@ -2,7 +2,7 @@
  * Notebook level filter: N4, N5 and Unlisted can be picked, unlisted words aren't "Names",
  * and filters that match nothing say so.
  *
- * Run: npm run test:e2e -- e2e/pr-ui6-notebook-filter.spec.ts
+ * Run: npm run test:e2e -- e2e/pr-83-notebook-filter.spec.ts
  */
 import { test as unit } from '@playwright/test';
 import { filterEntries, type NotebookEntry } from '../extension/src/lib/notebook';
