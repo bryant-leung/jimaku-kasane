@@ -241,19 +241,19 @@ The keys work whether focus is on the page or inside the player's iframe, and ar
 
 ### Popup
 
+The popup follows the system's light or dark theme. From top to bottom:
+
 | Part | What |
 |---|---|
-| **Show Japanese subtitles** / **Off on &lt;site&gt;** | Switch everything off, or only for this site (e.g. YouTube). Off means nothing is shown, looked up or listened to. The first box also shows unticked on a tab whose episode has no file on Jimaku yet |
-| **Study mode** / **Listening practice** | See [Learning tools](#learning-tools) |
-| **Auto:** line | What was found (show, season, episode, file, inherited offset), or why nothing was |
-| **Check Jimaku again** | Look again now (e.g. a file was just uploaded) |
-| **Stop preparing (use live)** | End prepare-ahead and transcribe your tab live |
-| **Subtitle file** | Load your own `.srt` / `.ass` |
-| **Offset** buttons, **Auto-sync timing** | Manual timing (see [Timing](#timing-and-auto-sync)) |
-| **Compare with Whisper** / **Copy report** | See [Compare mode](#compare-mode-whisper-accuracy) |
-| **Saved for review** / **Export for Anki** / **Clear** | See [Save for review](#save-for-review--anki-s) |
+| **Now watching** | Episode, source (Jimaku / Whisper AI / page / your file), file name and line count, and the **Auto:** line (show, season, episode, file, inherited offset). With nothing to show: the reason and what to do next |
+| **Jimaku file**, **Check Jimaku again**, **Stop preparing (use live)** | In the same card, when they apply: pick another file, look again, or transcribe your tab live |
+| **Show Japanese subtitles** / **Enabled on &lt;site&gt;** | Switch everything off, or untick to switch off only this site (e.g. YouTube). Off means nothing is shown, looked up or listened to. The first box also shows unticked on a tab whose episode has no file on Jimaku yet |
+| **Study** | **Study mode** / **Listening practice** (see [Learning tools](#learning-tools)), **Saved for review** / **Export for Anki** / **Clear** (see [Save for review](#save-for-review--anki-s)), the notebook, and **New words this episode**: the planned words with reading, meaning and level |
+| **Timing** | Offset buttons and **Auto-sync timing** (see [Timing](#timing-and-auto-sync)), **Compare with Whisper** / **Copy report** (see [Compare mode](#compare-mode-whisper-accuracy)). Hidden until subtitles are loaded |
+| **Load a file manually** | Your own `.srt` / `.ass` |
+| **Shortcuts** | The keys on the video page |
 | **History** | Last 15 episodes: where the subtitles came from (Jimaku / Whisper / your file / the page's own subtitles), the offset used and when. Click one to reopen the episode |
-| **Settings** | See below |
+| **Settings** | Grouped Source / Appearance / Vocabulary; see below |
 
 ---
 

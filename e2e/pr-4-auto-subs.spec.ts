@@ -123,7 +123,7 @@ test.describe('automatic subtitles', () => {
 
     const popup = await openPopup(context, extensionId, page);
     await expect(popup.getByText('Auto: Loaded Mission: Yozakura Family Season 2 Part 2 ep 17 from Jimaku')).toBeVisible();
-    await expect(popup.getByRole('status')).toHaveText('Loaded S2 - 17.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded S2 - 17.srt (4 cues)');
     expect(requests.some((u) => u.endsWith('.sup'))).toBe(false);
   });
 
@@ -157,7 +157,7 @@ test.describe('automatic subtitles', () => {
     await expect(popup.getByRole('button', { name: 'Check Jimaku again' })).toBeVisible();
 
     await popup.getByLabel('Subtitle file').setInputFiles('e2e/fixtures/sample.ass');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.ass (3 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.ass (3 cues)');
   });
 
   // P1-45
@@ -224,16 +224,16 @@ test.describe('automatic subtitles', () => {
     const page = await context.newPage();
     await page.goto(`${SITE}/pahe`);
     const popup = await openPopup(context, extensionId, page);
-    await expect(popup.getByRole('status')).toHaveText(/^Loaded S2 - 17\.srt/);
+    await expect(popup.locator('#status')).toHaveText(/^Loaded S2 - 17\.srt/);
     for (let i = 0; i < 3; i++) await popup.getByRole('button', { name: '+1s' }).click();
     for (let i = 0; i < 6; i++) await popup.getByRole('button', { name: '+0.1s' }).click();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+3.6s');
+    await expect(popup.locator('#offset')).toHaveText('+3.6s');
     await popup.close();
 
     await page.goto(`${SITE}/pahe-45`);
     const next = await openPopup(context, extensionId, page);
     await expect(next.getByText(/^Auto: Loaded .* ep 18 from Jimaku \(offset \+3\.6s from your last episode\)$/)).toBeVisible();
-    await expect(next.getByLabel('Subtitle offset')).toHaveText('+3.6s');
+    await expect(next.locator('#offset')).toHaveText('+3.6s');
     // こんにちは is at 1–3 s in the file; with +3.6 it shows at 4.6–6.6 s.
     await setTime(playerFrame(page), 5);
     await expect(overlayIn(player(page))).toHaveText('こんにちは');

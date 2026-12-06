@@ -4,118 +4,177 @@
     <meta charset="UTF-8" />
     <title>JimakuKasane 字幕重ね</title>
     <style>
-      body { min-width: 280px; margin: 0; padding: 12px; font: 13px/1.4 system-ui, sans-serif; }
+      /* Themes override these variables only. */
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff; --fg: #1b1b1f; --muted: #5a5a63; --line: #d0d0d7; --panel: #f3f3f6; --accent: #1a56c4; --error: #b00020;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #17171b; --fg: #ececf1; --muted: #aeaeb9; --line: #3d3d47; --panel: #222228; --accent: #8ab4ff; --error: #ff98a4; }
+      }
+      [hidden] { display: none !important; }
+      body { width: 340px; box-sizing: border-box; margin: 0; padding: 12px; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
       h1 { font-size: 16px; margin: 0 0 2px; }
-      #version { margin: 0 0 12px; color: #666; font-size: 12px; }
+      h2 { font-size: 13px; margin: 0 0 6px; }
+      #version { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+      section { margin-top: 12px; }
+      p { margin: 4px 0; }
+      a { color: var(--accent); }
       label { display: block; font-weight: 600; margin-bottom: 4px; }
-      #status { margin: 8px 0; }
-      #error { margin: 8px 0; color: #b00020; }
-      fieldset { border: 1px solid #ccc; border-radius: 6px; margin: 8px 0; padding: 8px; }
+      label.check { display: flex; gap: 6px; align-items: center; font-weight: 400; margin: 4px 0 0; }
+      input, select, button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; }
+      input[type="checkbox"] { accent-color: var(--accent); margin: 0; flex: none; }
+      input[type="file"] { border: 0; max-width: 100%; }
+      select { width: 100%; }
+      button { flex: 1; padding: 4px 6px; cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0 0; padding: 8px; }
       legend { font-weight: 600; padding: 0 4px; }
-      fieldset div { display: flex; gap: 4px; }
-      button { flex: 1; padding: 4px 0; }
-      .hint { color: #666; font-size: 12px; margin: 8px 0 0; }
-      .switches { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; }
-      .switches label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; }
-      #auto { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: #f2f2f2; }
-      #auto[hidden] { display: none; }
-      #file-pick[hidden] { display: none; }
-      details { margin-top: 10px; }
+      fieldset label:not(.check) { margin-top: 6px; }
+      .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+      #now { margin-top: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+      #now > button { width: 100%; margin-top: 6px; }
+      #now-title { font-weight: 600; overflow-wrap: anywhere; }
+      #now-source { color: var(--muted); font-size: 12px; }
+      #status, #auto { overflow-wrap: anywhere; }
+      #auto { color: var(--muted); font-size: 12px; }
+      #failure { margin: 6px 0 0; padding-left: 8px; border-left: 3px solid var(--error); }
+      #failure-reason { display: block; color: var(--error); }
+      #error { margin: 8px 0 0; color: var(--error); }
+      #file-pick { margin-top: 6px; }
+      details { margin-top: 12px; }
       summary { cursor: pointer; font-weight: 600; }
-      .row { display: flex; gap: 4px; margin-top: 4px; }
-      .row input { flex: 1; min-width: 0; }
+      .row { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
+      .row input { flex: 1; min-width: 0; padding: 3px 6px; }
       .row button { flex: 0 0 auto; padding: 4px 10px; }
-      kbd { font: 11px ui-monospace, monospace; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; }
+      .row .grow { flex: 1; }
+      .row span.grow { white-space: nowrap; }
+      .steps { display: flex; gap: 4px; }
+      #sync-log-list, #history-list { margin: 6px 0 0; padding-left: 18px; }
+      #new-words { margin-top: 6px; }
+      #new-words-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
+      #new-words-list li { padding: 3px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+      #new-words-list .meta, #new-words-list .meaning { color: var(--muted); font-size: 12px; }
+      #new-words-list .meaning { display: block; }
+      table { border-collapse: collapse; margin-top: 6px; width: 100%; }
+      th, td { text-align: left; font-weight: 400; padding: 3px 0; border-top: 1px solid var(--line); }
+      th { white-space: nowrap; padding-right: 10px; }
+      kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--muted); border-radius: 3px; padding: 0 3px; }
     </style>
   </head>
   <body>
     <h1>JimakuKasane 字幕重ね</h1>
     <p id="version"></p>
 
-    <div class="switches">
-      <label><input type="checkbox" id="enabled" /> Show Japanese subtitles</label>
-      <label><input type="checkbox" id="study-mode" /> Study mode: pause after each line</label>
-      <label><input type="checkbox" id="listen-mode" /> Listening practice: hide the line until you hold H</label>
-      <label id="site-row" hidden><input type="checkbox" id="site-off" /> Off on <span id="site-name"></span></label>
-    </div>
-
-    <p id="auto" hidden></p>
-    <div id="file-pick" hidden style="margin: -4px 0 10px">
-      <label for="jimaku-file">Jimaku file <span id="file-count"></span></label>
-      <select id="jimaku-file" style="width: 100%"></select>
-    </div>
-    <button type="button" id="recheck" hidden style="margin: -4px 0 10px">Check Jimaku again</button>
-    <button type="button" id="stop-prep" hidden style="margin: -4px 0 10px">Stop preparing (use live)</button>
-    <p id="live-hint" class="hint" hidden style="margin: -4px 0 10px">
-      Nothing to press: lines keep arriving on their own while the episode plays.
-    </p>
-
-    <label for="file">Subtitle file</label>
-    <input id="file" type="file" accept=".srt,.ass,.ssa" />
-    <p id="status" role="status">No subtitles loaded</p>
+    <section id="now" aria-labelledby="now-heading">
+      <h2 id="now-heading">Now watching</h2>
+      <p id="now-title"></p>
+      <p id="now-source" hidden></p>
+      <p id="status" role="status">No subtitles loaded</p>
+      <p id="auto" role="status" hidden></p>
+      <div id="failure" role="status" hidden><strong id="failure-reason"></strong><span id="failure-next"></span></div>
+      <div id="file-pick" hidden>
+        <label for="jimaku-file">Jimaku file <span id="file-count"></span></label>
+        <select id="jimaku-file"></select>
+      </div>
+      <button type="button" id="recheck" hidden>Check Jimaku again</button>
+      <button type="button" id="stop-prep" hidden>Stop preparing (use live)</button>
+      <p id="live-hint" class="hint" hidden>Nothing to press: lines keep arriving on their own while the episode plays.</p>
+      <label class="check"><input type="checkbox" id="enabled" /> Show Japanese subtitles</label>
+      <label class="check" id="site-row" hidden><input type="checkbox" id="site-on" /> <span>Enabled on <span id="site-name"></span></span></label>
+    </section>
     <p id="error" role="alert" hidden></p>
 
-    <fieldset id="offset-controls" disabled>
-      <legend>Offset <span id="offset" aria-label="Subtitle offset">+0.0s</span></legend>
-      <div>
-        <button type="button" data-delta="-1">-1s</button>
-        <button type="button" data-delta="-0.1">-0.1s</button>
-        <button type="button" data-delta="0.1">+0.1s</button>
-        <button type="button" data-delta="1">+1s</button>
-        <button type="button" id="reset">Reset</button>
-      </div>
-      <div class="row" style="margin-top: 6px">
-        <button type="button" id="auto-sync" style="flex: 1">Auto-sync timing (listen 60s)</button>
-      </div>
-      <p id="sync" class="hint" hidden></p>
-      <button type="button" id="resume-auto" hidden>Resume auto-sync</button>
-      <section id="sync-log" aria-label="Timing changes made for you" hidden>
-        <p class="hint">Timing changes made for you</p>
-        <ul id="sync-log-list"></ul>
-      </section>
-    </fieldset>
-    <section id="compare-box" hidden style="margin-top: 10px">
+    <section aria-labelledby="study-heading">
+      <h2 id="study-heading">Study</h2>
+      <label class="check"><input type="checkbox" id="study-mode" /> Study mode: pause after each line</label>
+      <label class="check"><input type="checkbox" id="listen-mode" /> Listening practice: hide the line until you hold H</label>
       <div class="row">
-        <button type="button" id="compare" style="flex: 1">Compare with Whisper</button>
-        <button type="button" id="copy-report">Copy report</button>
-      </div>
-      <p id="compare-status" class="hint" hidden></p>
-    </section>
-    <section id="saved-box" style="margin-top: 10px">
-      <div class="row">
-        <span id="saved-count" style="flex: 1">Saved for review: 0</span>
+        <span id="saved-count" class="grow">Saved for review: 0</span>
         <button type="button" id="export-anki" disabled>Export for Anki</button>
         <button type="button" id="clear-saved" disabled>Clear</button>
       </div>
       <div class="row">
-        <span id="notebook-count" style="flex: 1">Notebook: 0 words</span>
-        <span id="notebook-plan" class="hint" style="margin: 0"></span>
+        <span id="notebook-count" class="grow">Notebook: 0 words</span>
         <button type="button" id="open-notebook">Open notebook</button>
       </div>
+      <p id="notebook-plan" class="hint" role="status"></p>
+      <details id="new-words" hidden>
+        <summary>New words this episode</summary>
+        <ul id="new-words-list"></ul>
+      </details>
     </section>
-    <p class="hint">
-      On the video page: <kbd>[</kbd> <kbd>]</kbd> ±0.1s · <kbd>Shift</kbd>+<kbd>[</kbd> <kbd>]</kbd> ±1s ·
-      <kbd>\</kbd> reset · <kbd>R</kbd> replay line · <kbd>S</kbd> save line · hold <kbd>H</kbd> show hidden line. Positive = subtitles later.
-    </p>
+
+    <section aria-labelledby="timing-heading">
+      <h2 id="timing-heading">Timing</h2>
+      <p id="timing-hint" class="hint">Offset and auto-sync appear once subtitles are loaded.</p>
+      <fieldset id="offset-controls" hidden>
+        <legend>Offset <span id="offset">+0.0s</span></legend>
+        <div class="steps">
+          <button type="button" data-delta="-1">-1s</button>
+          <button type="button" data-delta="-0.1">-0.1s</button>
+          <button type="button" data-delta="0.1">+0.1s</button>
+          <button type="button" data-delta="1">+1s</button>
+          <button type="button" id="reset">Reset</button>
+        </div>
+        <div class="row">
+          <button type="button" id="auto-sync" class="grow">Auto-sync timing (listen 60s)</button>
+        </div>
+        <p id="sync" class="hint" role="status" hidden></p>
+        <button type="button" id="resume-auto" hidden>Resume auto-sync</button>
+        <section id="sync-log" aria-label="Timing changes made for you" hidden>
+          <p class="hint">Timing changes made for you</p>
+          <ul id="sync-log-list"></ul>
+        </section>
+      </fieldset>
+      <div id="compare-box" hidden>
+        <div class="row">
+          <button type="button" id="compare" class="grow">Compare with Whisper</button>
+          <button type="button" id="copy-report">Copy report</button>
+        </div>
+        <p id="compare-status" class="hint" role="status" hidden></p>
+      </div>
+    </section>
+
+    <details id="manual">
+      <summary>Load a file manually</summary>
+      <label for="file" class="hint">Subtitle file</label>
+      <input id="file" type="file" accept=".srt,.ass,.ssa" />
+    </details>
+    <details id="shortcuts">
+      <summary>Shortcuts</summary>
+      <table>
+        <caption class="hint">On the video page. Positive offset = subtitles later.</caption>
+        <tr><th scope="row"><kbd>[</kbd> <kbd>]</kbd></th><td>Offset ±0.1s</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd>+<kbd>[</kbd> <kbd>]</kbd></th><td>Offset ±1s</td></tr>
+        <tr><th scope="row"><kbd>\</kbd></th><td>Reset offset</td></tr>
+        <tr><th scope="row"><kbd>R</kbd></th><td>Replay line</td></tr>
+        <tr><th scope="row"><kbd>S</kbd></th><td>Save line</td></tr>
+        <tr><th scope="row">hold <kbd>H</kbd></th><td>Show hidden line</td></tr>
+      </table>
+    </details>
     <details id="history">
       <summary>History</summary>
       <p id="history-empty" class="hint">Episodes you watch with Japanese subtitles show up here.</p>
-      <ol id="history-list" style="margin: 6px 0 0; padding-left: 18px"></ol>
+      <ol id="history-list"></ol>
     </details>
     <details id="settings">
       <summary>Settings</summary>
-      <label for="jimaku-key" style="margin-top: 6px">Jimaku API key</label>
-      <div class="row">
-        <input id="jimaku-key" type="password" autocomplete="off" spellcheck="false" />
-        <button type="button" id="save-key">Save</button>
-      </div>
-      <label style="font-weight: 400; margin-top: 8px; display: flex; gap: 6px">
-        <input type="checkbox" id="prepare-ahead" /> When Jimaku has nothing, transcribe a minimized copy
-        running ahead (no delay) instead of live
-      </label>
-      <p class="hint" id="key-status">Get one at jimaku.cc → Account. Stored only in this browser.</p>
-      <fieldset id="style" style="margin-top: 8px">
-        <legend>Japanese line</legend>
+      <fieldset>
+        <legend>Source</legend>
+        <label for="jimaku-key">Jimaku API key</label>
+        <div class="row">
+          <input id="jimaku-key" type="password" autocomplete="off" spellcheck="false" />
+          <button type="button" id="save-key">Save</button>
+        </div>
+        <p class="hint" id="key-status" role="status">Get one at jimaku.cc → Account. Stored only in this browser.</p>
+        <label class="check"><input type="checkbox" id="prepare-ahead" /> When Jimaku has nothing, transcribe a minimized copy running ahead (no delay) instead of live</label>
+        <label class="check"><input type="checkbox" id="live-drafts" /> Show rough drafts while a line is spoken (live transcription)</label>
+        <p class="hint">Off: each line appears once, finished, about a second after it's spoken.</p>
+      </fieldset>
+      <fieldset id="style">
+        <legend>Appearance</legend>
         <label for="style-scale">Text size</label>
         <select id="style-scale">
           <option value="80">Small</option>
@@ -130,9 +189,7 @@
           <option value="10">Higher</option>
           <option value="20">Much higher</option>
         </select>
-        <label style="font-weight: 400; display: flex; gap: 6px; margin-top: 4px">
-          <input type="checkbox" id="style-box" /> Dark box behind the text
-        </label>
+        <label class="check"><input type="checkbox" id="style-box" /> Dark box behind the text</label>
         <label for="style-furigana">Furigana (readings above kanji)</label>
         <select id="style-furigana">
           <option value="off">Off</option>
@@ -140,36 +197,35 @@
           <option value="all">All words with kanji</option>
         </select>
       </fieldset>
-      <label for="mark-above" style="margin-top: 8px">Underline words harder than</label>
-      <select id="mark-above">
-        <option value="3">N3 (difficulty 50+)</option>
-        <option value="2">N2 (difficulty 57+)</option>
-        <option value="1">N1 (difficulty 65+, very rare)</option>
-        <option value="0">Off (no underlines)</option>
-      </select>
-      <label style="font-weight: 400; display: flex; gap: 6px; margin-top: 8px">
-        <input type="checkbox" id="live-drafts" /> Show rough drafts while a line is spoken (live transcription)
-      </label>
-      <p class="hint" style="margin-top: 2px">Off: each line appears once, finished, about a second after it's spoken.</p>
-      <label for="log-above" style="margin-top: 8px">Log to the notebook words harder than</label>
-      <select id="log-above">
-        <option value="3">N3 (difficulty 50+)</option>
-        <option value="2">N2 (difficulty 57+)</option>
-        <option value="1">N1 (difficulty 65+, very rare)</option>
-        <option value="0">Off (only words you click)</option>
-      </select>
-      <label for="per-episode" style="margin-top: 8px">Words per episode (most useful first)</label>
-      <select id="per-episode">
-        <option value="20">20</option>
-        <option value="40">40</option>
-        <option value="80">80</option>
-        <option value="0">All</option>
-      </select>
-      <p class="hint">With a subtitle file, each episode's hard words are ranked before it plays: harder,
-        everyday and recurring words first; terms made up for the show are skipped. A dense show gives its
-        best ones, a light show all of its few. Each word keeps its line and a screenshot, on this computer only.</p>
-      <p class="hint">Click any Japanese word for its meaning (pauses the video).
-        Dictionary: JMdict © EDRDG; JLPT levels: Jonathan Waller. Both CC BY-SA 4.0.</p>
+      <fieldset>
+        <legend>Vocabulary</legend>
+        <label for="mark-above">Underline words harder than</label>
+        <select id="mark-above">
+          <option value="3">N3 (difficulty 50+)</option>
+          <option value="2">N2 (difficulty 57+)</option>
+          <option value="1">N1 (difficulty 65+, very rare)</option>
+          <option value="0">Off (no underlines)</option>
+        </select>
+        <label for="log-above">Log to the notebook words harder than</label>
+        <select id="log-above">
+          <option value="3">N3 (difficulty 50+)</option>
+          <option value="2">N2 (difficulty 57+)</option>
+          <option value="1">N1 (difficulty 65+, very rare)</option>
+          <option value="0">Off (only words you click)</option>
+        </select>
+        <label for="per-episode">Words per episode (most useful first)</label>
+        <select id="per-episode">
+          <option value="20">20</option>
+          <option value="40">40</option>
+          <option value="80">80</option>
+          <option value="0">All</option>
+        </select>
+        <p class="hint">With a subtitle file, each episode's hard words are ranked before it plays: harder,
+          everyday and recurring words first; terms made up for the show are skipped. A dense show gives its
+          best ones, a light show all of its few. Each word keeps its line and a screenshot, on this computer only.</p>
+        <p class="hint">Click any Japanese word for its meaning (pauses the video).
+          Dictionary: JMdict © EDRDG; JLPT levels: Jonathan Waller. Both CC BY-SA 4.0.</p>
+      </fieldset>
     </details>
     <script type="module" src="./main.ts"></script>
   </body>

@@ -18,12 +18,16 @@ export interface HistoryEntry {
 export const HISTORY_KEY = 'history';
 export const HISTORY_MAX = 30;
 
+/** Where a tab's lines come from. */
+export const sourceOf = (state: SubsState): HistoryEntry['source'] =>
+  state.pageTrack ? 'page' : state.live ? 'whisper' : state.episodeKey ? 'jimaku' : 'file';
+
 export function historyEntry(state: SubsState, pageTitle: string | undefined, url: string | undefined, now = new Date()): HistoryEntry {
   const info = pageTitle ? parseEpisodeTitle(pageTitle) : null;
   return {
     key: state.episodeKey ?? `file:${state.fileKey}`,
     title: info ? `${info.title} ep ${info.episode}` : state.fileName,
-    source: state.pageTrack ? 'page' : state.live ? 'whisper' : state.episodeKey ? 'jimaku' : 'file',
+    source: sourceOf(state),
     fileName: state.fileName,
     fileKey: state.fileKey,
     url,

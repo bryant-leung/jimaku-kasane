@@ -119,7 +119,7 @@ for (const ep of EPISODES) {
         (id) => (globalThis as unknown as { chrome: { tabs: { update(id: number, p: object): Promise<unknown> } } }).chrome.tabs.update(id, { muted: true }),
         tabId,
       );
-      const status = popup.getByRole('status');
+      const status = popup.locator('#status');
       await expect(status).toHaveText(/^Loaded .+ \(\d+ cues\)/, { timeout: 60_000 });
       const loaded = /^Loaded (.+) \((\d+) cues\)/.exec((await status.textContent()) ?? '')!;
       result.file = loaded[1];

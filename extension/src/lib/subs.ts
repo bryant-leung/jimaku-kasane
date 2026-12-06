@@ -30,6 +30,8 @@ export interface AutoStatus {
   message: string;
   /** Jimaku has no file for this episode: the only case that switches the tab's subtitles off. */
   noFile?: boolean;
+  /** HTTP status behind an 'error' (401 bad key, 429 rate limit). */
+  httpStatus?: number;
   /** When it was set (ms); a "not found" goes stale so new uploads get picked up. */
   at?: number;
   /** Jimaku files for this episode, best first; set only when there was more than one to choose from. */
