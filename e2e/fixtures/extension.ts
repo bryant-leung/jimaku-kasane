@@ -141,7 +141,11 @@ const PLAYER_PAGES: Record<string, string> = {
 };
 
 /** The speech clip, with byte ranges so the video can seek like a real player. */
-function fulfillWav(route: Route) {
+async function fulfillWav(route: Route): Promise<void> {
+  // A seek makes Chrome cancel the range request in flight: fulfilling it then throws, and must not fail a test.
+  await serveWav(route).catch(() => {});
+}
+function serveWav(route: Route) {
   const wav = readFileSync(path.join(FIXTURES, 'speech-music.wav'));
   const m = /bytes=(\d+)-(\d*)/.exec(route.request().headers()['range'] ?? '');
   if (!m) return route.fulfill({ contentType: 'audio/wav', headers: { 'Accept-Ranges': 'bytes' }, body: wav });
