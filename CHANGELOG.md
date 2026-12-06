@@ -10,6 +10,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 
 ### Added
 - Your own note per word on the notebook page: saved as you type, shown in list view, found by search, in the Anki export (under the meaning) and in Back up / Restore (#75).
+- The popup says how much of an episode's vocabulary you likely know and how many words are worth learning. In the notebook each word can be Known (Learned), Learning or **Ignore**d; an ignored word is no longer logged or underlined (#78).
 - **I know this** on the dictionary card: the word loses its underline, stops being logged, and is kept with your learned words. The notebook page can export and import them as a text file, one word per line (#74).
 - The popup follows the system's light or dark theme.
 - "New words this episode": the planned words with reading, meaning and level.

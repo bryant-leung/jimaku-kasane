@@ -48,6 +48,8 @@ export const LEARNED_AT_KEY = 'notebookLearnedAt';
 /** Your own notes by dictionary form: they stay when a word's sightings are deleted. */
 export const NOTES_KEY = 'notebookNotes';
 export const NOTE_MAX = 10_000;
+/** Words you chose to ignore (dictionary forms): not logged, not underlined, hidden with the learned ones. */
+export const IGNORED_KEY = 'notebookIgnored';
 /** Safety valve: a dense episode can't flood the notebook. */
 export const MAX_PER_EPISODE = 80;
 /** Screenshot width, px (JPEG, ~40 KB). */

@@ -30,6 +30,10 @@ export interface Candidate {
 export interface PlanReply {
   candidates: number;
   chosen: number;
+  /** Different words in the episode (names, particles and one-character words left out). */
+  total: number;
+  /** Hard words you haven't marked known or ignored: what is left to learn. */
+  unknown: number;
   words: Pick<Candidate, 'word' | 'reading' | 'meaning' | 'level'>[];
 }
 
@@ -58,13 +62,21 @@ export { wordOf };
  * words not in the dictionary as a whole, and words mostly seen inside a run of nouns the
  * dictionary doesn't know (幻想 in 幻想殺し, 目録 in 禁書目録): terms made up for the show.
  */
-export async function episodeCandidates(dict: Dictionary, morph: Morph, lines: readonly string[], logAbove: number): Promise<Candidate[]> {
+/** `seen`, when given, collects every different word of the lines (the denominator of how much you know). */
+export async function episodeCandidates(
+  dict: Dictionary,
+  morph: Morph,
+  lines: readonly string[],
+  logAbove: number,
+  seen?: Set<string>,
+): Promise<Candidate[]> {
   const candidates = new Map<string, Candidate>();
   const jargon = new Map<string, number>();
   const known = new Map<string, boolean>();
   for (const text of lines) {
     const groups = await dict.mergeCompounds(groupWords(morph.tokenize(text)));
     for (const t of await dict.tokensFor(groups)) {
+      if (seen && t.word && t.kind === 'word' && !t.plain) seen.add(t.word);
       if (!isMarked(t, text, logAbove)) continue;
       const i = groups.findIndex((x) => x.start === t.start);
       const g = groups[i]!;

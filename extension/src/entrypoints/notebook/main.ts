@@ -1,7 +1,7 @@
 // The study notebook: one card per word (every sighting merged), sortable, by show or all together.
 import { browser } from 'wxt/browser';
 import type { ExtRequest } from '@/lib/subs';
-import { allEntries, deleteEntry, filterEntries, getShot, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, NOTE_MAX, NOTES_KEY, showName, type NotebookEntry } from '@/lib/notebook';
+import { allEntries, deleteEntry, filterEntries, getShot, IGNORED_KEY, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, NOTE_MAX, NOTES_KEY, showName, type NotebookEntry } from '@/lib/notebook';
 import { fetchHttp } from '@/lib/autosubs';
 import { checkSize, makeBackup, parseBackup, restoreBackup, type Backup } from '@/lib/backup';
 import { Dictionary } from '@/lib/dict';
@@ -29,6 +29,7 @@ let learned: string[] = [];
 let learnedAt: Record<string, number> = {};
 /** Your notes by dictionary form. */
 let notes: Record<string, string> = {};
+let ignored: string[] = [];
 /** Selected cards (by card key) for the bulk actions. */
 const selected = new Set<string>();
 
@@ -163,9 +164,10 @@ function image(id: number, alt: string): HTMLImageElement {
 
 function card(c: WordCard): HTMLElement {
   const known = learned.includes(c.word);
+  const skipped = ignored.includes(c.word);
   const at = Math.min(picked.get(c.key) ?? 0, c.seen.length - 1);
   const e = c.seen[at]!;
-  const a = el('article', [known ? 'learned' : '', selected.has(c.key) ? 'selected' : ''].join(' ').trim());
+  const a = el('article', [known || skipped ? 'learned' : '', selected.has(c.key) ? 'selected' : ''].join(' ').trim());
   a.setAttribute('aria-label', c.word);
   if (e.shot !== undefined) {
     const b = el('button', 'shot');
@@ -219,6 +221,14 @@ function card(c: WordCard): HTMLElement {
     await setLearned([c.word], !known);
     render();
   });
+  // Triage: Known (Learned), Learning (neither) or Ignore: an ignored word is not logged again.
+  const ignore = el('button', '', skipped ? 'Not ignored' : 'Ignore');
+  ignore.setAttribute('aria-pressed', String(skipped));
+  ignore.addEventListener('click', async () => {
+    ignored = skipped ? ignored.filter((x) => x !== c.word) : [...ignored, c.word];
+    await browser.storage.local.set({ [IGNORED_KEY]: ignored });
+    render();
+  });
   // Deleting removes every sighting on the card: two clicks when there's more than one.
   const del = el('button', '', 'Delete');
   del.addEventListener('click', async () => {
@@ -228,7 +238,7 @@ function card(c: WordCard): HTMLElement {
     entries = entries.filter((x) => !gone.has(x.id));
     render();
   });
-  actions.append(learn, del, picker(c));
+  actions.append(learn, ignore, del, picker(c));
   if (e.url && isWebUrl(e.url)) {
     // Opens the episode and jumps to just before the line.
     const jump = el('button', '', 'Jump to scene');
@@ -244,7 +254,7 @@ function card(c: WordCard): HTMLElement {
 
 /** Entries passing the filters (search is applied to whole cards). */
 const filtered = () =>
-  filterEntries(entries, { query: '', kind: kind.value, level: level.value, show: show.value, hideLearned: hideLearned.checked }, learned);
+  filterEntries(entries, { query: '', kind: kind.value, level: level.value, show: show.value, hideLearned: hideLearned.checked }, [...learned, ...ignored]);
 
 /** The cards on screen, in order: what the export takes. */
 function visibleCards(): WordCard[] {
@@ -485,7 +495,8 @@ importKnown.addEventListener('change', async () => {
 });
 
 async function load(): Promise<void> {
-  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY, NOTES_KEY]);
+  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY, IGNORED_KEY, NOTES_KEY]);
+  ignored = (stored[IGNORED_KEY] as string[] | undefined) ?? [];
   learned = (stored[LEARNED_KEY] as string[] | undefined) ?? [];
   learnedAt = (stored[LEARNED_AT_KEY] as Record<string, number> | undefined) ?? {};
   notes = (stored[NOTES_KEY] as Record<string, string> | undefined) ?? {};
