@@ -171,15 +171,11 @@ Jumps back to the start of the line being shown and plays. Press it again right 
 
 Repeats the line being shown (or the last one) until you press `L` again. It follows the subtitle offset, and study mode doesn't pause inside a loop. Seeking well away from the line (more than 2 s), new subtitles, another video or switching the extension off also end it. Not for live Whisper lines.
 
-### Save for review / Anki: `S`
+### Save a line: `S`
 
 `S` saves the line on screen with the show, episode and time. In the dictionary card, **Save** saves the word with its reading, its meaning and the line it's in.
 
-Popup → **Export for Anki** downloads a file for Anki's **File → Import** (tab-separated, with HTML and header lines; needs Anki 2.1.55+):
-- the front is the word (or the whole line);
-- the back has the reading, the meaning, the line with the word in bold, and where it's from.
-
-**Clear** empties the list; it takes two clicks so a stray one can't.
+Both go into the [study notebook](#study-notebook-automatic) (a saved line is an entry whose word is the line), so they are listed, searched, reviewed and exported with the rest. Items saved before this change are moved there on the next start.
 
 ### Study notebook (automatic)
 
@@ -259,7 +255,7 @@ The popup follows the system's light or dark theme. From top to bottom:
 | **Now watching** | Episode, source (Jimaku / Whisper AI / page / your file), file name and line count, and the **Auto:** line (show, season, episode, file, inherited offset). With nothing to show: the reason and what to do next |
 | **Jimaku file**, **Check Jimaku again**, **Stop preparing (use live)** | In the same card, when they apply: pick another file, look again, or transcribe your tab live |
 | **Show Japanese subtitles** / **Enabled on &lt;site&gt;** | Switch everything off, or untick to switch off only this site (e.g. YouTube). Off means nothing is shown, looked up or listened to. The first box also shows unticked on a tab whose episode has no file on Jimaku yet |
-| **Study** | **Study mode** / **Listening practice** (see [Learning tools](#learning-tools)), **Saved for review** / **Export for Anki** / **Clear** (see [Save for review](#save-for-review--anki-s)), the notebook, and **New words this episode**: the planned words with reading, meaning and level |
+| **Study** | **Study mode** / **Listening practice** (see [Learning tools](#learning-tools)), the notebook (saved lines and words are in it; see [Save a line](#save-a-line-s)), and **New words this episode**: the planned words with reading, meaning and level |
 | **Timing** | Offset buttons and **Auto-sync timing** (see [Timing](#timing-and-auto-sync)), **Compare with Whisper** / **Copy report** (see [Compare mode](#compare-mode-whisper-accuracy)). Hidden until subtitles are loaded |
 | **Load a file manually** | Your own `.srt` / `.ass` |
 | **Shortcuts** | The keys on the video page |

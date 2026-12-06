@@ -9,6 +9,8 @@ import { DEFAULT_PER_EPISODE, episodeCandidates, PER_EPISODE_KEY, planEpisode, w
 import {
   addClip,
   addEntries,
+  allEntries,
+  cardEntry,
   countEntries,
   cropBox,
   type VideoRect,
@@ -839,6 +841,18 @@ const liveDrafts = async () => ((await browser.storage.local.get(LIVE_DRAFTS_KEY
 /** Saves arrive concurrently (S pressed quickly): one write at a time. */
 let saveQueue: Promise<void> = Promise.resolve();
 
+/** Moves old "saved for review" items (and any a backup restore brings back) into the notebook, then empties the list. */
+function migrateSavedCards(): void {
+  saveQueue = saveQueue.then(async () => {
+    const list = ((await browser.storage.local.get(SAVED_CARDS_KEY))[SAVED_CARDS_KEY] as SavedCard[] | undefined) ?? [];
+    if (!list.length) return;
+    const have = new Set((await allEntries()).map((e) => `${e.episode}|${e.word}|${e.time}`));
+    const fresh = list.map((c) => cardEntry(c)).filter((e) => !have.has(`${e.episode}|${e.word}|${e.time}`));
+    if (fresh.length) await addEntries(fresh, null);
+    await browser.storage.local.set({ [SAVED_CARDS_KEY]: [] });
+  }).catch(() => {}); // kept in storage; tried again next start
+}
+
 // --- Compare mode: Whisper runs alongside a real subtitle file and is scored against it ---
 const compareOf = async (tabId: number) =>
   (await session.get(compareKey(tabId)))[compareKey(tabId)] as CompareState | undefined;
@@ -1327,9 +1341,13 @@ async function handle(
       const title = (s[titleKey(senderTab)] as string | undefined)?.trim();
       const source = title || (s[tabKey(senderTab)] as SubsState | undefined)?.fileName || 'unknown';
       const card: SavedCard = { ...msg.card, id: crypto.randomUUID(), source, savedAt: new Date().toISOString() };
+      const state = (s[tabKey(senderTab)] as SubsState | undefined);
+      const url = sender.tab?.url;
+      const entry = cardEntry(card, { ...(state ? { episode: state.fileKey, fileName: state.fileName } : {}), ...(url && isWebUrl(url) ? { url } : {}) });
+      // Clicking a word already logs it; don't add it twice.
       saveQueue = saveQueue.then(async () => {
-        const list = ((await browser.storage.local.get(SAVED_CARDS_KEY))[SAVED_CARDS_KEY] as SavedCard[] | undefined) ?? [];
-        await browser.storage.local.set({ [SAVED_CARDS_KEY]: [...list, card] });
+        if (card.word && (await episodeEntries(entry.episode)).some((e) => e.word === entry.word)) return;
+        await addEntries([entry], null);
       });
       await saveQueue;
       return { ok: true, count: 1 };
@@ -1458,6 +1476,10 @@ async function enableOnLoad(changes: Record<string, { oldValue?: unknown; newVal
 }
 
 export default defineBackground(() => {
+  migrateSavedCards();
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes[SAVED_CARDS_KEY]?.newValue as unknown[] | undefined)?.length) migrateSavedCards();
+  });
   // Badge follows the tab's state.
   browser.storage.onChanged.addListener((changes, area) => {
     const tabs = new Set<number>();

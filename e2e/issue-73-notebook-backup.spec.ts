@@ -59,7 +59,6 @@ const ROWS = [
 const DATA = {
   notebookLearned: ['弄ぶ'],
   notebookLearnedAt: { 弄ぶ: 5 },
-  savedCards: [{ id: 'c1', line: '行こう', source: 'ep 1', time: 3, savedAt: '2026-01-01T00:00:00.000Z' }],
   history: [{ key: 'eu|3', title: 'eu ep 3', source: 'jimaku', fileName: 'eu03.srt', fileKey: 'f1', url: 'https://anime-site.test/watch', at: '2026-01-01T00:00:00.000Z' }],
   'offset:f1': 1.5,
   'showOffset:anilist:7': 1.5,
@@ -200,7 +199,7 @@ test('restore merges: nothing is deleted, your settings and offsets win, missing
   const text = await backUp(page);
   await clear(page);
   await seed(context, [ROWS[0]!, { ...BASE, word: '弄ぶ', level: 'rare', line: '弄んでいる', time: 10 }]);
-  const mine = { jimakuKey: 'mine', notebookLearned: ['猫'], notebookLearnedAt: { 猫: 9 }, markAbove: 1, 'offset:f1': -2, savedCards: [{ id: 'c2', line: '猫', source: 's', time: 1, savedAt: 'x' }] };
+  const mine = { jimakuKey: 'mine', notebookLearned: ['猫'], notebookLearnedAt: { 猫: 9 }, markAbove: 1, 'offset:f1': -2 };
   await setLocal(context, mine);
   await restore(page, text);
   await expect(status(page)).toContainText('Restored 2 sightings');
@@ -211,7 +210,6 @@ test('restore merges: nothing is deleted, your settings and offsets win, missing
   for (const k of ['synced:f1', 'syncedShow:f1', 'syncAt:f1']) expect(after.local, k).not.toHaveProperty([k]);
   expect(after.local.notebookLearned).toEqual(['猫', '弄ぶ']);
   expect(after.local.notebookLearnedAt).toEqual({ 猫: 9, 弄ぶ: 5 });
-  expect((after.local.savedCards as { id: string }[]).map((c) => c.id)).toEqual(['c2', 'c1']);
 });
 
 test('an offset restored next to your synced: mark is not learned as your nudge', async ({ context, extensionId }) => {
@@ -237,7 +235,7 @@ test('overlong page titles and addresses do not block a backup, and it restores'
   const url = `https://anime-site.test/${long}`;
   await extensionWorker(context);
   await seed(context, [{ ...ROWS[0]!, title: long, url }]);
-  await setLocal(context, { history: [{ ...DATA.history[0], title: long, url }], savedCards: [{ ...DATA.savedCards[0], source: long }] });
+  await setLocal(context, { history: [{ ...DATA.history[0], title: long, url }] });
   const page = await notebook(context, extensionId);
   const text = await backUp(page);
   const file = JSON.parse(text);
@@ -245,7 +243,6 @@ test('overlong page titles and addresses do not block a backup, and it restores'
   expect(file.entries[0]).not.toHaveProperty('url');
   expect(file.storage.history[0].title).toHaveLength(10_000);
   expect(file.storage.history[0]).not.toHaveProperty('url');
-  expect(file.storage.savedCards[0].source).toHaveLength(10_000);
   await clear(page);
   await restore(page, text);
   await expect(status(page)).toContainText('Restored 1 sighting');
@@ -280,4 +277,15 @@ test('a javascript: url already in the notebook can never be opened', async ({ c
     (globalThis as unknown as { chrome: { runtime: { sendMessage(m: object): Promise<unknown> } } }).chrome.runtime.sendMessage({ type: 'open-scene', url: 'data:text/html,x', time: 1 }),
   );
   expect(context.pages()).toHaveLength(pages);
+});
+
+test('a backup from before the notebook took over saved items restores them into the notebook', async ({ context, extensionId }) => {
+  const page = await seeded(context, extensionId);
+  const file = JSON.parse(await backUp(page));
+  file.storage.savedCards = [{ id: 'c1', line: '行こう', source: 'ep 1', time: 3, savedAt: '2026-01-01T00:00:00.000Z' }];
+  await clear(page);
+  await restore(page, JSON.stringify(file));
+  await expect(status(page)).toContainText('Restored');
+  await expect.poll(async () => (await dump(page)).entries.map((e) => e.word)).toContain('行こう');
+  expect((await dump(page)).local.savedCards).toEqual([]);
 });

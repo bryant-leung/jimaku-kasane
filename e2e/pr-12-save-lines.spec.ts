@@ -1,22 +1,25 @@
 /**
  * Save for review: S saves the Japanese line on screen; "Save" in the dictionary card saves the
- * word with its reading, meaning and line. The popup exports everything as an Anki import file.
+ * word with its reading, meaning and line. Both land in the notebook; old `savedCards` are moved there.
  * Test IDs: docs/archive/TEST_PLAN-2026-11.md P2-S1..P2-S6.
  *
  * Run: npm run test:e2e -- e2e/pr-12-save-lines.spec.ts
  */
-import { readFileSync } from 'node:fs';
 import type { BrowserContext, Page } from '@playwright/test';
-import { toAnkiTsv } from '../extension/src/lib/cards';
 import { currentCue } from '../extension/src/lib/cue';
-import { PLAYER, SITE, expect, loadFile, openPopup, overlayIn, test } from './fixtures/extension';
+import { PLAYER, SITE, expect, loadFile, openPopup, overlayIn, setLocal, test } from './fixtures/extension';
 
 const SRT = `1\n00:00:00,000 --> 00:01:00,000\n漠然とした気持ちを弄んでいる\n`;
 const saved = async (context: BrowserContext) => {
   const sw = context.serviceWorkers()[0]!;
   return sw.evaluate(async () => {
-    const c = (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome;
-    return ((await c.storage.local.get('savedCards')).savedCards ?? []) as { line: string; word?: string; reading?: string; meaning?: string; source: string; time: number }[];
+    const db = await new Promise<IDBDatabase>((resolve) => (indexedDB.open('jimaku-kasane-notebook').onsuccess = (e) => resolve((e.target as IDBOpenDBRequest).result)));
+    const rows = await new Promise<unknown[]>((resolve) => {
+      const r = db.transaction('entries').objectStore('entries').getAll();
+      r.onsuccess = () => resolve(r.result);
+    });
+    db.close();
+    return rows as { line: string; word: string; reading?: string; meaning?: string; title: string; time: number }[];
   });
 };
 
@@ -32,16 +35,15 @@ async function setup(context: BrowserContext, extensionId: string, path = '/talk
 test.describe('save for review', () => {
   // P2-S1
   test('S saves the line on screen, with where it came from', async ({ context, extensionId }) => {
-    const { page, popup } = await setup(context, extensionId);
+    const { page } = await setup(context, extensionId);
     await expect(overlayIn(page)).toHaveText('漠然とした気持ちを弄んでいる');
     await page.keyboard.press('s');
     await expect(page.getByText('Saved: 漠然とした気持ちを弄んでいる')).toBeVisible();
     await expect.poll(async () => (await saved(context)).length).toBe(1);
     const [card] = await saved(context);
     expect(card!.line).toBe('漠然とした気持ちを弄んでいる');
-    expect(card!.word).toBeUndefined();
-    expect(card!.source.length).toBeGreaterThan(0);
-    await expect(popup.getByText('Saved for review: 1')).toBeVisible();
+    expect(card!.word).toBe(card!.line); // a saved line is a notebook entry whose word is the line
+    expect(card!.title.length).toBeGreaterThan(0);
   });
 
   // P2-S2
@@ -54,8 +56,9 @@ test.describe('save for review', () => {
     const card = page.getByRole('dialog', { name: 'Dictionary' });
     await card.getByRole('button', { name: 'Save word' }).click();
     await expect(card.getByRole('button', { name: 'Save word' })).toHaveText('Saved');
-    await expect.poll(async () => (await saved(context)).length).toBe(1);
-    const [w] = await saved(context);
+    // Words harder than your level are logged by themselves too; the save must not duplicate 漠然.
+    await expect.poll(async () => (await saved(context)).filter((r) => r.word === '漠然').length).toBe(1);
+    const w = (await saved(context)).find((r) => r.word === '漠然');
     expect(w).toMatchObject({ word: '漠然', reading: 'ばくぜん', line: '漠然とした気持ちを弄んでいる' });
     expect(w!.meaning).toMatch(/vague/i);
   });
@@ -71,39 +74,24 @@ test.describe('save for review', () => {
   });
 
   // P2-S4
-  test('Export for Anki downloads an import file with every saved item', async ({ context, extensionId }) => {
-    const { page, popup } = await setup(context, extensionId);
-    await expect(overlayIn(page)).toHaveText('漠然とした気持ちを弄んでいる'); // S does nothing until the line is on screen
-    await page.keyboard.press('s');
-    await overlayIn(page).locator('.w', { hasText: '漠然' }).click();
-    await page.getByRole('dialog', { name: 'Dictionary' }).getByRole('button', { name: 'Save word' }).click();
-    await expect(popup.getByText('Saved for review: 2')).toBeVisible();
-    const [download] = await Promise.all([popup.waitForEvent('download'), popup.getByRole('button', { name: 'Export for Anki' }).click()]);
-    expect(download.suggestedFilename()).toMatch(/^jimaku-kasane-anki-\d{4}-\d\d-\d\d\.txt$/);
-    const text = readFileSync((await download.path())!, 'utf8');
-    const lines = text.trim().split('\n');
-    expect(lines.slice(0, 3)).toEqual(['#separator:tab', '#html:true', '#columns:Front\tBack\tTags']);
-    expect(lines).toHaveLength(5);
-    expect(lines[4]!.split('\t')[0]).toBe('漠然');
-    expect(lines[4]).toContain('<b>漠然</b>とした');
-  });
-
-  // P2-S5
-  test('Clear needs a second click, then empties the list', async ({ context, extensionId }) => {
-    const { page, popup } = await setup(context, extensionId);
-    await expect(overlayIn(page)).toHaveText('漠然とした気持ちを弄んでいる'); // S does nothing until the line is on screen
-    await page.keyboard.press('s');
-    await expect(popup.getByText('Saved for review: 1')).toBeVisible();
-    await popup.getByRole('button', { name: 'Clear' }).click();
-    await expect(popup.getByRole('button', { name: 'Really clear 1?' })).toBeVisible();
-    expect(await saved(context)).toHaveLength(1);
-    await popup.getByRole('button', { name: 'Really clear 1?' }).click();
-    await expect(popup.getByText('Saved for review: 0')).toBeVisible();
-    await expect(popup.getByRole('button', { name: 'Export for Anki' })).toBeDisabled();
+  test('saved items from before the notebook are moved into it, once', async ({ context }) => {
+    await setLocal(context, {
+      savedCards: [
+        { id: 'a', line: '行こう', source: 'Show Ep. 1', time: 65, savedAt: '2026-01-01T00:00:00.000Z' },
+        { id: 'b', line: '本を読む', word: '本', reading: 'ほん', meaning: 'book', source: 'Show Ep. 1', time: 70, savedAt: '2026-01-02T00:00:00.000Z' },
+      ],
+    });
+    await expect.poll(async () => (await saved(context)).length).toBe(2);
+    const rows = await saved(context);
+    expect(rows.find((r) => r.word === '本')).toMatchObject({ line: '本を読む', reading: 'ほん', meaning: 'book', title: 'Show Ep. 1', time: 70 });
+    const sw = context.serviceWorkers()[0]!;
+    await expect
+      .poll(() => sw.evaluate(async () => ((await (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<{ savedCards: unknown[] }> } } } }).chrome.storage.local.get('savedCards')).savedCards ?? []).length))
+      .toBe(0);
   });
 
   // P2-S6
-  test('export format and current-line maths', () => {
+  test('current-line maths', () => {
     const cues = [
       { start: 1, end: 3, text: 'a' },
       { start: 5, end: 7, text: 'b' },
@@ -114,11 +102,5 @@ test.describe('save for review', () => {
     expect(currentCue(cues, 4, 0)?.text).toBe('a'); // between lines: the last one
     expect(currentCue(cues, 6.5, 0)?.text).toBe('b'); // drafts ignored
     expect(currentCue(cues, 6.5, 2)?.text).toBe('a'); // offset +2: b shows from 7
-    const tsv = toAnkiTsv([
-      { id: '1', line: 'a<b>\tc', source: 'Show Ep. 1', time: 65, savedAt: '' },
-      { id: '2', line: '本を読む', word: '本', reading: 'ほん', meaning: 'book', source: 'S', time: 3725, savedAt: '' },
-    ]).split('\n');
-    expect(tsv[3]).toBe('a&lt;b&gt; c\t<small>Show Ep. 1 · 1:05</small>\tjimaku-kasane line');
-    expect(tsv[4]).toBe('本\t【ほん】 book<br><b>本</b>を読む<br><small>S · 1:02:05</small>\tjimaku-kasane word');
   });
 });

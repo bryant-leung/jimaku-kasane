@@ -148,7 +148,6 @@ test.describe('popup redesign', () => {
   });
 
   test('5 sections in order, extras collapsed, settings grouped, about 340px wide', async ({ context, extensionId }) => {
-    await setLocal(context, { savedCards: Array.from({ length: 128 }, (_, i) => ({ id: String(i), line: 'a', source: 's', savedAt: '2026-01-01' })) });
     const page = await context.newPage();
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
@@ -157,9 +156,7 @@ test.describe('popup redesign', () => {
     ]);
     await expect(popup.locator('details[open]')).toHaveCount(0);
     expect(await popup.evaluate(() => document.body.getBoundingClientRect().width)).toBe(340);
-    const saved = popup.getByText('Saved for review: 128');
-    await expect(saved).toBeVisible();
-    expect((await saved.boundingBox())!.height).toBeLessThan(24); // one line
+    await expect(popup.getByText('Saved for review')).toHaveCount(0); // lives in the notebook now
     await popup.getByText('Shortcuts', { exact: true }).click();
     await expect(popup.locator('#shortcuts').getByRole('row')).toHaveCount(7);
     await popup.getByText('Settings', { exact: true }).click();
