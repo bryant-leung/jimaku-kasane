@@ -222,6 +222,18 @@ function card(c: WordCard): HTMLElement {
     await setLearned([c.word], !known);
     render();
   });
+  if (e.clip !== undefined) {
+    const play = el('button', '', 'Play line');
+    play.addEventListener('click', async () => {
+      const blob = await getShot(e.clip!);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
+      await audio.play().catch(() => URL.revokeObjectURL(url));
+    });
+    actions.append(play);
+  }
   // Triage: Known (Learned), Learning (neither) or Ignore: an ignored word is not logged again.
   const ignore = el('button', '', skipped ? 'Not ignored' : 'Ignore');
   ignore.setAttribute('aria-pressed', String(skipped));

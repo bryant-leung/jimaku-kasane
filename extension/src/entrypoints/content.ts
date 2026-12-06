@@ -1,5 +1,6 @@
 import { IGNORED_KEY, LEARNED_AT_KEY, LEARNED_KEY, SHOT_WIDTH } from '@/lib/notebook';
 import { browser } from 'wxt/browser';
+import { bytesToBase64, MAX_CLIP_SECONDS, toWav } from '@/lib/clip';
 import { currentCue, replayTarget, type Cue } from '@/lib/cue';
 import { parseEpisodeTitle } from '@/lib/episode';
 import { Overlay, type WordTools } from '@/lib/overlay';
@@ -19,6 +20,7 @@ import {
   ENABLED_KEY,
   MARK_ABOVE_KEY,
   STUDY_MODE_KEY,
+  SENTENCE_AUDIO_KEY,
   LISTEN_MODE_KEY,
   SUB_STYLE_KEY,
   DEFAULT_SUB_STYLE,
@@ -66,12 +68,44 @@ function makeResampler(): (input: Float32Array, rate: number) => Float32Array {
 }
 
 /**
+ * One capture per video, however many listen: a second `captureStream()` tap on the same element
+ * gets no audio while the first is open (auto-sync and sentence audio both listen).
+ */
+const captures = new WeakMap<HTMLVideoElement, { frames: Set<(f: AudioFrame[]) => void>; errors: Set<(e: string) => void>; stop: () => void }>();
+function captureVideoAudio(
+  video: HTMLVideoElement,
+  onFrames: (frames: AudioFrame[]) => void,
+  onError: (error: string) => void,
+): (() => void) | null {
+  let c = captures.get(video);
+  if (!c) {
+    const frames = new Set<(f: AudioFrame[]) => void>();
+    const errors = new Set<(e: string) => void>();
+    const stop = openCapture(video, (f) => frames.forEach((fn) => fn(f)), (e) => errors.forEach((fn) => fn(e)));
+    if (!stop) return null;
+    c = { frames, errors, stop };
+    captures.set(video, c);
+  }
+  const shared = c;
+  shared.frames.add(onFrames);
+  shared.errors.add(onError);
+  return () => {
+    shared.frames.delete(onFrames);
+    shared.errors.delete(onError);
+    if (!shared.frames.size) {
+      shared.stop();
+      captures.delete(video);
+    }
+  };
+}
+
+/**
  * Streams the video's own audio (no tab-capture permission needed) as 16 kHz frames tagged with
  * video time. Uses MediaStreamTrackProcessor where available: unlike an AudioContext it needs no
  * click in the tab, so it also works in the background copy. Returns a stop function, or null if
  * this browser can't capture the element.
  */
-function captureVideoAudio(
+function openCapture(
   video: HTMLVideoElement,
   onFrames: (frames: AudioFrame[]) => void,
   onError: (error: string) => void,
@@ -315,6 +349,8 @@ export default defineContentScript({
     void browser.storage.local.get(SUB_STYLE_KEY).then((s) => overlay.setStyle(styleOf(s[SUB_STYLE_KEY])));
     void browser.storage.local.get(LISTEN_MODE_KEY).then((s) => overlay.setListenMode(s[LISTEN_MODE_KEY] === true));
     void browser.storage.local.get(STUDY_MODE_KEY).then((s) => overlay.setStudyMode(s[STUDY_MODE_KEY] === true));
+    let clipsOn = false;
+    void browser.storage.local.get(SENTENCE_AUDIO_KEY).then((s) => (clipsOn = s[SENTENCE_AUDIO_KEY] === true));
 
     // After the extension is reloaded or updated, this copy is cut off: it can't sync, take
     // hotkeys or talk to the popup. Remove its overlay instead of leaving stale subtitles.
@@ -377,6 +413,44 @@ export default defineContentScript({
     );
     const noted = new Set<string>();
     let grabbing = false;
+
+    // Sentence audio (opt-in): the last seconds of the video's sound stay in memory only; a logged
+    // line's part of it is cut out once the line has played and sent to be kept with its words.
+    let ring: { t: number; pcm: Int16Array }[] = [];
+    let ringVideo: HTMLVideoElement | null = null;
+    let stopRing: (() => void) | null = null;
+    let wanted: { text: string; time: number; start: number; end: number }[] = [];
+    setInterval(() => {
+      const v = overlay.attachedVideo;
+      if (!clipsOn || !active || !v || prepVideo) {
+        stopRing?.();
+        [stopRing, ringVideo, ring, wanted] = [null, null, [], []];
+        return;
+      }
+      if (ringVideo !== v) {
+        stopRing?.();
+        [ringVideo, ring] = [v, []];
+        stopRing = captureVideoAudio(
+          v,
+          (frames) => {
+            for (const f of frames) ring.push({ t: f.t, pcm: Int16Array.from(f.pcm) });
+            const keep = v.currentTime - 2 * MAX_CLIP_SECONDS;
+            ring = ring.filter((f) => f.t >= keep);
+          },
+          () => {},
+        );
+      }
+      const now = v.currentTime;
+      wanted = wanted.filter((w) => {
+        if (now < w.start - 1 || now > w.end + 8) return false; // seeked away: not heard whole
+        if (now < w.end) return true;
+        const heard = ring.filter((f) => f.t >= w.start && f.t <= w.end).map((f) => f.pcm);
+        if (heard.length * VAD_FRAME >= 0.3 * VAD_RATE && heard.length * VAD_FRAME <= MAX_CLIP_SECONDS * VAD_RATE) {
+          send({ type: 'line-clip', text: w.text, time: w.time, wav: bytesToBase64(toWav(heard)) });
+        }
+        return false;
+      });
+    }, 400);
     setInterval(() => {
       const v = overlay.attachedVideo;
       // Also in a background tab: the frame comes from the video itself. Not in the helper copy.
@@ -389,18 +463,22 @@ export default defineContentScript({
       const id = `${state.fileKey}|${cue.start}`;
       if (noted.has(id)) return;
       const line = { type: 'notebook-line' as const, text: cue.text, time: cue.start + offset };
+      const note = () => {
+        noted.add(id);
+        if (clipsOn) wanted.push({ text: cue.text, time: line.time, start: line.time, end: cue.end + offset });
+      };
       grabbing = true;
       void grabFrame(v).then((frame) => {
         grabbing = false;
         if (noted.has(id)) return;
         // The video's own picture: no control bar, no site around it, works in a background tab.
-        if (frame) return void (noted.add(id), send({ ...line, frame }));
+        if (frame) return void (note(), send({ ...line, frame }));
         // Not allowed (a cross-origin video without CORS) or no fresh picture: a tab screenshot
         // instead, which needs the tab on screen and the control bar hidden.
-        if (document.hidden) return void (noted.add(id), send({ ...line, clean: false }));
+        if (document.hidden) return void (note(), send({ ...line, clean: false }));
         const clean = Date.now() - pointerOverVideoAt >= CONTROLS_HIDE_MS;
         if (!clean && left > 0.6 * v.playbackRate) return; // wait for the bar to go
-        noted.add(id);
+        note();
         send({ ...line, clean });
       });
     }, 400);
@@ -721,6 +799,7 @@ export default defineContentScript({
       if (area === 'local' && changes[SUB_STYLE_KEY]) overlay.setStyle(styleOf(changes[SUB_STYLE_KEY].newValue));
       if (area === 'local' && changes[LISTEN_MODE_KEY]) overlay.setListenMode(changes[LISTEN_MODE_KEY].newValue === true);
       if (area === 'local' && changes[STUDY_MODE_KEY]) overlay.setStudyMode(changes[STUDY_MODE_KEY].newValue === true);
+      if (area === 'local' && changes[SENTENCE_AUDIO_KEY]) clipsOn = changes[SENTENCE_AUDIO_KEY].newValue === true;
       if (area === 'local' && (changes[LEARNED_KEY] || changes[IGNORED_KEY])) {
         void browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]).then((s) => {
           known = knownIn(s);

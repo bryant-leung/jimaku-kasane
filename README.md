@@ -206,7 +206,7 @@ Popup → **Open notebook** shows **one card per word**. A word you've met in se
 - A **stats line** shows words per level and how many were new and learned this week.
 - **Jump to scene** opens the episode and starts the video 2 s before the line (also when the player is in an iframe; if the page takes longer than 2 minutes to show its video, it just opens).
 
-**Export for Anki (.apkg)** on the notebook page downloads what's listed (after filters) as an Anki deck, *JimakuKasane notebook*: the front shows the word or grammar pattern and its line, the back the reading, meaning (with your note under it), level, **screenshot** and source. Open the file to import it. One note per word (its newest sighting with a screenshot); exporting again later updates the same notes instead of duplicating them. Tick **Also make cloze cards** to add, for each word, a second card from Anki's Cloze type (its own note type, *JimakuKasane cloze*) with the word blanked in its line; the main note type is unchanged, so earlier imports keep updating.
+**Export for Anki (.apkg)** on the notebook page downloads what's listed (after filters) as an Anki deck, *JimakuKasane notebook*: the front shows the word or grammar pattern and its line, the back the reading, meaning (with your note under it), level, **screenshot** and source. Lines with a kept sound (see [Privacy](#privacy)) play on the card (`[sound:…]` in the sentence). The notebook cards have a **Play line** button for them. Open the file to import it. One note per word (its newest sighting with a screenshot); exporting again later updates the same notes instead of duplicating them. Tick **Also make cloze cards** to add, for each word, a second card from Anki's Cloze type (its own note type, *JimakuKasane cloze*) with the word blanked in its line; the main note type is unchanged, so earlier imports keep updating.
 
 **Back up** on the notebook page downloads one file (`jimaku-kasane-backup-<date>.json`) with the whole notebook and its screenshots, learned words, notes, saved lines, history, offsets and settings. The Jimaku key is never in it, nor are lookups that can be fetched again. **Restore** reads such a file and merges it: nothing is deleted, sightings you already have aren't added twice, learned words are combined, and your current notes, settings and offsets are kept (only missing ones are filled in). A file that fails any check changes nothing. One backup holds up to 256 MB (roughly 4,500 screenshots).
 
@@ -302,13 +302,13 @@ Whisper vs this file: 42 lines, 980 chars · error rate 18.2% (before name corre
 
 ## Privacy
 
-- Audio is analysed **in memory on your computer** (voice detection, auto-sync) and never stored.
+- Audio is analysed **in memory on your computer** (voice detection, auto-sync) and not stored, with one opt-in exception: **Keep each logged line's sound in the notebook** (popup → Settings → Vocabulary, off by default). When on, the last seconds of the video's sound are held in memory only, and the part that belongs to a line the notebook logs is saved with that line in the extension's IndexedDB on your computer (about 32 KB per second, as a WAV). It goes nowhere else; it is in the Anki export and in a backup file when you make one. Turn it off and nothing new is kept; Delete in the notebook removes a line's clip with its last word.
 - With the Whisper server, audio goes only to `127.0.0.1` (your own Mac), and the server binds to localhost only.
 - The extension makes network requests to only two services:
   - **AniList**, for the show lookup (only page titles that look like an episode, on pages with a video) and, when you group the notebook by genre, the genres of shows already in it (their AniList ids only).
   - **Jimaku**, for subtitles, with your key.
 - The dictionary is offline.
-- Saved lines, history, offsets and settings stay in Chrome's local storage. The study notebook and its screenshots stay in the extension's IndexedDB on your computer. There are no accounts, analytics or LLM keys. A [backup](#study-notebook-automatic) is a file you download yourself, without your Jimaku key; it isn't encrypted and contains your screenshots, watch history and page addresses.
+- Saved lines, history, offsets and settings stay in Chrome's local storage. The study notebook and its screenshots stay in the extension's IndexedDB on your computer. There are no accounts, analytics or LLM keys. A [backup](#study-notebook-automatic) is a file you download yourself, without your Jimaku key; it isn't encrypted and contains your screenshots, line clips (if you kept any), watch history and page addresses.
 - Permissions: *all sites* (the subtitle overlay runs on any video page, and the notebook screenshots the tab you're watching; Chrome shows the same "all sites" warning either way), tab capture and offscreen (auto-sync), unlimited storage (notebook screenshots).
 
 ---

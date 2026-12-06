@@ -1,11 +1,13 @@
 import { browser, type Browser } from 'wxt/browser';
 import { downloadSubs, fetchHttp, resolveSubs, type Franchise } from '@/lib/autosubs';
 import { MIN_CONFIDENCE } from '@/lib/sync';
+import { base64ToBytes, isWav, MAX_CLIP_BYTES } from '@/lib/clip';
 import { loadTokenizer, type Morph } from '@/lib/tokenizer';
 import { groupWords, type WordGroup } from '@/lib/words';
 import { GrammarMatcher, type GrammarMatch } from '@/lib/grammar';
 import { DEFAULT_PER_EPISODE, episodeCandidates, PER_EPISODE_KEY, planEpisode, wordOf, type PlanReply } from '@/lib/episode-plan';
 import {
+  addClip,
   addEntries,
   countEntries,
   cropBox,
@@ -64,6 +66,7 @@ import {
   compareKey,
   type CompareReport,
   type CompareState,
+  SENTENCE_AUDIO_KEY,
 } from '@/lib/subs';
 
 // storage.session: survives SW restarts and page reloads, cleared when the browser quits.
@@ -283,6 +286,7 @@ const HANDLED = new Set<string | undefined>([
   'dict-segment',
   'dict-lookup',
   'notebook-line',
+  'line-clip',
   'notebook-count',
   'notebook-plan',
   'video-rect',
@@ -1236,6 +1240,17 @@ async function handle(
         meaning: point.meaning,
       }));
       return m && { ...m, entries: m.entries.slice(0, 4), ...(episode.length ? { episode } : {}), ...(grammar.length ? { grammar } : {}) };
+    }
+    case 'line-clip': {
+      if (senderTab === undefined || (await prepOf(senderTab))) return null;
+      if ((await browser.storage.local.get(SENTENCE_AUDIO_KEY))[SENTENCE_AUDIO_KEY] !== true) return null;
+      if (msg.wav.length > Math.ceil(MAX_CLIP_BYTES / 3) * 4) return null;
+      const bytes = base64ToBytes(msg.wav);
+      const state = (await session.get(tabKey(senderTab)))[tabKey(senderTab)] as SubsState | undefined;
+      if (!state || !isWav(bytes)) return null;
+      await notebookQueue; // the line's words are logged first
+      await addClip(state.fileKey, msg.text, msg.time, new Blob([bytes], { type: 'audio/wav' }));
+      return null;
     }
     case 'notebook-line': {
       // Not from the minimized helper copy: don't even split its lines.
