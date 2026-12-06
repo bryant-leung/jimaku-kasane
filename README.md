@@ -234,7 +234,7 @@ The keys work whether focus is on the page or inside the player's iframe, and ar
 
 | Part | What |
 |---|---|
-| **Show Japanese subtitles** / **Off on &lt;site&gt;** | Switch everything off, or only for this site (e.g. YouTube). Off means nothing is shown, looked up or listened to |
+| **Show Japanese subtitles** / **Off on &lt;site&gt;** | Switch everything off, or only for this site (e.g. YouTube). Off means nothing is shown, looked up or listened to. The first box also shows unticked on a tab whose episode has no file on Jimaku yet |
 | **Study mode** / **Listening practice** | See [Learning tools](#learning-tools) |
 | **Auto:** line | What was found (show, season, episode, file, inherited offset), or why nothing was |
 | **Check Jimaku again** | Look again now (e.g. a file was just uploaded) |

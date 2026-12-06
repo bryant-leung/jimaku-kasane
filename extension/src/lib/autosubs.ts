@@ -317,7 +317,7 @@ export type AutoResult =
       /** URL of the file that was loaded. */
       fileUrl: string;
     }
-  | { ok: false; state: 'no-key' | 'not-found' | 'error'; message: string; anilistId?: number };
+  | { ok: false; state: 'no-key' | 'not-found' | 'error'; message: string; anilistId?: number; noFile?: boolean };
 
 export async function resolveSubs(
   http: Http,
@@ -340,7 +340,7 @@ export async function resolveSubs(
     if (!hit) {
       // Season the episode most likely belongs to: the live transcription's glossary comes from it.
       const anilistId = episodeCandidates(franchise, info.episode)[0]?.anilistId ?? franchise.matched.id;
-      return { ok: false, state: 'not-found', message: `No Japanese subtitles on Jimaku for ${label} yet.`, anilistId };
+      return { ok: false, state: 'not-found', message: `No Japanese subtitles on Jimaku for ${label} yet.`, anilistId, noFile: true };
     }
 
     const bytes = await http.bytes(hit.file.url, { headers: { Authorization: apiKey } });

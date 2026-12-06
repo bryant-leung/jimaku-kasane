@@ -95,7 +95,7 @@ for (const ep of EPISODES) {
       const extensionId = new URL(sw.url()).host;
       await setJimakuKey(context, key!);
       // The reused debug profile may carry a global off switch from an earlier manual toggle.
-      await sw.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { set(o: object): Promise<void> } } } }).chrome.storage.local.set({ enabled: true }));
+      await sw.evaluate(() => (globalThis as unknown as { chrome: { storage: { local: { set(o: object): Promise<void> } } } }).chrome.storage.local.set({ showSubs: true }));
 
       const page = await context.newPage();
       // Ad pop-ups are opened by the episode page; the extension's own pages have no opener.

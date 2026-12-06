@@ -2,6 +2,11 @@
 
 Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for fixes, **minor** (1.1.0) for new features, **major** (2.0.0) when something you rely on changes in an incompatible way (e.g. the notebook's storage or the Anki note type).
 
+## Unreleased
+
+### Fixed
+- Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
+
 ## 1.4.0 — 2026-11-29
 
 Words are judged with the whole line, difficulty follows the published JLPT lists, and the Japanese-only subtitle file is picked by default.

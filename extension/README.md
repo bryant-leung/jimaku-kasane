@@ -64,7 +64,7 @@ wxt.config.ts          manifest; copies ONNX Runtime wasm into ort/
 | `compare:<tabId>` / `compareReports` | session / local | running comparison / scores per file |
 | `pagetrack:<tabId>` | session | the page has its own Japanese track |
 | `syncBias` | local | your usual correction to auto-sync |
-| `enabled`, `disabledSites` | local | on/off switches |
+| `showSubs`, `disabledSites` | local | on/off switches |
 | `prepareAhead`, `markAbove`, `studyMode`, `listenMode`, `subStyle` | local | settings |
 | `savedCards` | local | lines/words saved for review |
 | `history` | local | last 30 episodes |

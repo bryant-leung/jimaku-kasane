@@ -173,6 +173,28 @@ const franchiseCache = {
 const fromExtensionPage = (sender: Browser.runtime.MessageSender) =>
   sender.url?.startsWith(browser.runtime.getURL('/')) ?? false;
 
+async function stopLive(tabId: number): Promise<void> {
+  await stopPrep(tabId, false);
+  await browser.runtime.sendMessage({ type: 'live-end', tabId } satisfies AutoSyncMessage).catch(() => {});
+  await browser.tabs.sendMessage(tabId, { type: 'auto-listen-stop', tabId } satisfies AutoSyncMessage).catch(() => {});
+}
+
+/** The tab moved to an episode with no file: the last episode's lines must not stay on it. */
+async function dropOtherEpisodeSubs(tabId: number, episodeKey: string): Promise<void> {
+  const current = (await session.get(tabKey(tabId)))[tabKey(tabId)] as SubsState | undefined;
+  // Your own file and the page's track carry no episode key: they stay.
+  if (!current?.episodeKey || current.episodeKey === episodeKey) return;
+  // Compare first: its Stop button goes away with the lines, and auto-sync then ends the listening.
+  if (await compareOf(tabId)) await stopCompare(tabId);
+  await stopAutoSession(tabId);
+  if (current.live) await stopLive(tabId);
+  // You may have loaded a file (or the page's track arrived) while those stopped.
+  const now = (await session.get(tabKey(tabId)))[tabKey(tabId)] as SubsState | undefined;
+  if (now?.fileKey !== current.fileKey) return;
+  await session.remove(tabKey(tabId));
+  await browser.tabs.sendMessage(tabId, { type: 'subs-updated', state: null } satisfies SubsUpdated).catch(() => {});
+}
+
 /**
  * The page's own Japanese track: official and timed to this stream, so it beats Jimaku and Whisper.
  * Called again as the track grows (streamed subtitles arrive in pieces); the file key stays the same.
@@ -183,11 +205,7 @@ async function usePageTrack(tabId: number, label: string, cues: Cue[]): Promise<
   if (!current?.pageTrack) {
     await session.set({ [pageTrackKey(tabId)]: true });
     // Stop transcribing: not needed any more.
-    if (current?.live) {
-      await stopPrep(tabId, false);
-      await browser.runtime.sendMessage({ type: 'live-end', tabId } satisfies AutoSyncMessage).catch(() => {});
-      await browser.tabs.sendMessage(tabId, { type: 'auto-listen-stop', tabId } satisfies AutoSyncMessage).catch(() => {});
-    }
+    if (current?.live) await stopLive(tabId);
     const pageInfo = (await session.get(pageKey(tabId)))[pageKey(tabId)] as EpisodeInfo | undefined;
     await session.set({
       [autoKey(tabId)]: {
@@ -289,10 +307,13 @@ async function startLive(
   episodeKey: string,
   anilistId: number | undefined,
   notFound: string,
+  noFile: boolean | undefined,
   status: (st: Omit<AutoStatus, 'key'>) => Promise<void>,
 ): Promise<void> {
   if (!(await serverUp())) {
+    if (noFile) await dropOtherEpisodeSubs(tabId, episodeKey);
     await status({
+      noFile,
       state: 'not-found',
       message: `${notFound} To generate them from the audio, start the local server (server/README.md) and press "Check Jimaku again".`,
     });
@@ -403,7 +424,7 @@ async function autoLoad(tabId: number, force: boolean): Promise<void> {
       });
       void maybeAutoSync(tabId);
     } else if (res.state === 'not-found') {
-      await startLive(tabId, info, key, res.anilistId, res.message, status);
+      await startLive(tabId, info, key, res.anilistId, res.message, res.noFile, status);
     } else {
       await status({ state: res.state, message: res.message });
     }
@@ -1381,24 +1402,17 @@ async function updateBadge(tabId: number): Promise<void> {
   await browser.action.setTitle({ tabId, title: badge.title }).catch(() => {});
 }
 
-/** "Show Japanese subtitles" follows detection: ticked when a sub file loads, unticked when none is found. */
-async function syncEnabled(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): Promise<void> {
+/**
+ * A newly loaded file ticks "Show Japanese subtitles". Nothing unticks it for you: a tab with no file
+ * only shows as off (noSubFile), so other tabs and the next episode are still looked up.
+ */
+async function enableOnLoad(changes: Record<string, { oldValue?: unknown; newValue?: unknown }>): Promise<void> {
   for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
-    const m = /^(tab|auto):(\d+)$/.exec(key);
-    if (!m || !newValue) continue;
-    const tabId = Number(m[2]);
-    if (await prepOf(tabId)) continue;
-    let enabled: boolean | undefined;
-    if (m[1] === 'tab') {
-      if ((oldValue as SubsState | undefined)?.fileName !== (newValue as SubsState).fileName) enabled = true;
-    } else if (
-      (oldValue as AutoStatus | undefined)?.state !== (newValue as AutoStatus).state &&
-      ['not-found', 'error'].includes((newValue as AutoStatus).state)
-    ) {
-      if (!(await session.get(tabKey(tabId)))[tabKey(tabId)]) enabled = false;
-    }
-    if (enabled !== undefined && (await browser.storage.local.get(ENABLED_KEY))[ENABLED_KEY] !== enabled) {
-      await browser.storage.local.set({ [ENABLED_KEY]: enabled });
+    const m = /^tab:(\d+)$/.exec(key);
+    if (!m || !newValue || (await prepOf(Number(m[1])))) continue;
+    if ((oldValue as SubsState | undefined)?.fileName === (newValue as SubsState).fileName) continue;
+    if ((await browser.storage.local.get(ENABLED_KEY))[ENABLED_KEY] === false) {
+      await browser.storage.local.set({ [ENABLED_KEY]: true });
     }
   }
 }
@@ -1412,7 +1426,7 @@ export default defineBackground(() => {
         const m = /^(?:tab|auto):(\d+)$/.exec(key);
         if (m) tabs.add(Number(m[1]));
       }
-      void syncEnabled(changes);
+      void enableOnLoad(changes);
       const preps = changes[PREP_KEY];
       for (const v of [preps?.oldValue, preps?.newValue] as (Record<string, Prep> | undefined)[]) {
         for (const p of Object.values(v ?? {})) tabs.add(p.viewer);
