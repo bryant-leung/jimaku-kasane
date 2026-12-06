@@ -1221,7 +1221,13 @@ async function handle(
           noteWords(senderTab, msg.text, msg.time!, [g], 'click', sender.tab?.url, [], shot).catch(() => {}),
         );
       }
-      return m && { ...m, entries: m.entries.slice(0, 4), ...(episode.length ? { episode } : {}) };
+      // Not the whole GrammarPoint: only what the card shows. A pattern may wrap onto the next line.
+      const grammar = (await grammarIn(msg.text.replace(/\n/g, '')).catch(() => [])).map(({ point }) => ({
+        pattern: point.pattern,
+        level: point.level,
+        meaning: point.meaning,
+      }));
+      return m && { ...m, entries: m.entries.slice(0, 4), ...(episode.length ? { episode } : {}), ...(grammar.length ? { grammar } : {}) };
     }
     case 'notebook-line': {
       // Not from the minimized helper copy: don't even split its lines.

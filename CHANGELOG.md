@@ -4,6 +4,12 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 
 ## Unreleased
 
+### Added
+- Furigana on the Japanese line: off (default), hard words only (the underlined ones) or every word with kanji (Settings → Japanese line).
+- The word card lists the N2/N1 grammar points found in the clicked line.
+- A Speak button on the word card, using a Japanese voice installed on your computer (never an online one).
+- Keyboard word selection: `W`, then `←` / `→`, `Enter` for the card, `Esc` to leave.
+
 ### Fixed
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
 
