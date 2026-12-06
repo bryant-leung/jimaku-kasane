@@ -1,5 +1,5 @@
 import { deinflect, fitsClass } from './deinflect';
-import type { WordGroup, WordKind } from './words';
+import { toHiragana, type WordGroup, type WordKind } from './words';
 
 /** Compact JMdict entry as built by scripts/build-dict.mjs. */
 export interface DictEntry {
@@ -33,6 +33,8 @@ export interface WordMatch {
   name?: { label: string; reading: string };
   /** Other lines of the loaded subtitle file with the same word (start in file time, seconds). */
   episode?: { text: string; start: number }[];
+  /** Grammar patterns in the clicked line, for the card. */
+  grammar?: { pattern: string; level: number; meaning: string }[];
   /** Only part of the word is in the dictionary (幻想殺し → 幻想): likely a term made up for the show. */
   partial?: true;
 }
@@ -49,6 +51,8 @@ export interface Token {
   kanjiLevel?: number;
   /** Not worth underlining whatever its list says: a pronoun, interjection, one character or a loanword. */
   plain?: boolean;
+  /** Reading in hiragana of a word with kanji, for furigana (word splitter only). */
+  reading?: string;
 }
 
 export const FORM_BUCKETS = 1024;
@@ -229,6 +233,7 @@ export class Dictionary {
         level: pool.length ? Math.max(...pool.map((e) => e.l)) : 0,
         common: pool.some((e) => e.c === 1),
         kind: g.kind,
+        ...(kanji.length && !KANJI.test(g.reading) ? { reading: g.reading } : {}),
           ...(kanji.length && Object.keys(levels).length ? { kanjiLevel: Math.min(...kanji.map((c) => levels[c] ?? 0)) } : {}),
         ...(g.aside || (top && top.p.some((p) => p === 'pn' || p === 'int')) || g.surface.length === 1 || KATAKANA.test(g.surface)
           ? { plain: true }
@@ -315,6 +320,19 @@ export function isMarked(token: Token, text: string, above: number): boolean {
   // On no list: only if it has a kanji harder than your level (弄ぶ), not 金賞 or 入部.
   if (token.kanjiLevel !== undefined) return token.kanjiLevel < above;
   return !token.common;
+}
+
+/**
+ * A word split into [text, reading] pieces so only the kanji get furigana: 弄んでいる with
+ * もてあそんでいる → [弄, もてあそ], [んでいる, '']. Kana the reading can't be lined up with → one piece.
+ */
+export function furigana(surface: string, reading: string): [string, string][] {
+  const runs = surface.match(/[㐀-鿿豈-﫿々]+|[^㐀-鿿豈-﫿々]+/g) ?? [];
+  const pattern = runs.map((r) => (KANJI.test(r) ? '(.+?)' : toHiragana(r).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('');
+  const m = new RegExp(`^${pattern}$`).exec(reading);
+  if (!m) return [[surface, reading]];
+  let group = 1;
+  return runs.map((r) => [r, KANJI.test(r) ? m[group++]! : '']);
 }
 
 /** "N1", "N3"… or a description for words on no list. */

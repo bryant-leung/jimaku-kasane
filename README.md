@@ -136,6 +136,9 @@ Click any word in the Japanese line. The video pauses and a card shows the word,
 - Works on inflected forms: 弄んでいる → 弄ぶ, 食べられなかった → 食べる, 勉強しない → 勉強.
 - Names show as names with their reading (久美子 くみこ *Name*).
 - **Examples**: up to two example sentences with English ([Tatoeba](https://tatoeba.org)), and up to three **other lines from this episode** with the same word. Click an episode line to jump there and hear it.
+- **Grammar**: N2/N1 [grammar points](#study-notebook-automatic) found in the clicked line are listed with their pattern, level and a one-line meaning.
+- **Speak** reads the word aloud with a Japanese voice installed on your computer (online voices are never used, so nothing leaves the machine). Without one the button is off and says so.
+- **Keyboard**: `W` selects the first word of the shown line (the video pauses), `←` / `→` move, `Enter` opens the card and puts focus in it (`Tab` reaches its buttons). `Esc` closes the card back to the word; `Esc` or `W` again leaves, returns focus and continues the video. The key must reach the frame that holds the video, so with an iframe player click the player first.
 - Fully offline: [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) (219,000 entries) with JLPT levels from Jonathan Waller's lists, built into the extension by `npm run dict`.
 
 ### Underlines for words above your level
@@ -155,6 +158,10 @@ Quality over quantity: a word's difficulty is its **JLPT level** from Jonathan W
 - **Never underlined:** pronouns and interjections (あたし, 俺, ごめん), one-character words, katakana loanwords (フレージング), names, particles, and anything in brackets: speaker labels （久美子） and readings after names 北宇治(きたうじ).
 
 The notebook uses the same rules with its own setting.
+
+### Furigana
+
+Settings → *Appearance → Furigana* puts readings above the kanji: **Off** (default), **Hard words only** (the words that get underlined, so nothing shows with underlines off) or **All words with kanji**. Only the kanji get a reading (弄んでいる → 弄(もてあそ)んでいる). Readings come from the word splitter and can be wrong for names and unusual readings.
 
 ### Replay a line: `R`
 
@@ -224,7 +231,9 @@ The keys work whether focus is on the page or inside the player's iframe, and ar
 | `L` | Loop the current line (again: stop) |
 | `S` | Save the current line for review |
 | hold `H` | Show the line (listening practice) |
-| `Esc` | Close the dictionary card |
+| `W` | Select a word of the line with the keyboard (focus must be in the video's frame) |
+| `←` / `→`, `Enter` | While selecting: move to another word, open its card |
+| `Esc` | Close the dictionary card; while selecting, leave the selection |
 | click a word | Dictionary card |
 
 ### Toolbar badge
@@ -266,6 +275,7 @@ Popup → **Settings**:
 | Japanese line → Text size | Normal | Small / Normal / Large / Larger (×0.8 to ×1.5 of the automatic size) |
 | Japanese line → Height | Under the English subs | A little higher / Higher / Much higher (5 / 10 / 20 % of the video height) |
 | Japanese line → Dark box | off | Translucent box behind the text for busy scenes |
+| Japanese line → Furigana | off | Readings above kanji: hard words only (follows *Underline words harder than*) or all |
 | Underline words harder than | N2 | N3 / N2 / N1 / Off |
 
 Everything is stored in Chrome's local storage and applies immediately.
@@ -310,7 +320,7 @@ Whisper vs this file: 42 lines, 980 chars · error rate 18.2% (before name corre
   - a few everyday words are on Waller's N1 list (e.g. 俺) and get underlined;
   - the first line after the extension wakes takes a second or two to split (the parser's dictionary loads).
 - Clicking words works in fullscreen when the player makes its own box fullscreen (most players, including Kwik). If a player makes the bare `<video>` fullscreen, lines still show but can't be clicked; leave fullscreen to look words up.
-- `R`, `L`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded (`L` not with live lines); a site that uses those keys loses them then.
+- `R`, `L`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded (`L` not with live lines), `W` while a line is on screen, and `←`, `→`, `Enter` and `Esc` only while selecting words; a site that uses those keys loses them then.
 - The extension is about 66 MB: the ONNX runtime for the voice detector, the offline dictionary and the word splitter's dictionary.
 
 ---

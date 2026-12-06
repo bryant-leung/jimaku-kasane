@@ -12,6 +12,10 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - The popup follows the system's light or dark theme.
 - "New words this episode": the planned words with reading, meaning and level.
 - Notebook **Back up** and **Restore**: one file with the notebook, screenshots, learned words, saved lines, history, offsets and settings (never the Jimaku key). Restoring merges without deleting or overwriting, and a bad file changes nothing (#73).
+- Furigana on the Japanese line: off (default), hard words only (the underlined ones) or every word with kanji (Settings → Appearance).
+- The word card lists the N2/N1 grammar points found in the clicked line.
+- A Speak button on the word card, using a Japanese voice installed on your computer (never an online one).
+- Keyboard word selection: `W`, then `←` / `→`, `Enter` for the card, `Esc` to leave.
 - `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
 
 ### Fixed
