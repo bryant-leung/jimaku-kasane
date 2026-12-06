@@ -16,6 +16,8 @@
       body { width: 340px; box-sizing: border-box; margin: 0; padding: 12px; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
       h1 { font-size: 16px; margin: 0 0 2px; }
       h2 { font-size: 13px; margin: 0 0 6px; }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .brand img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
       #version { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
       section { margin-top: 12px; }
       p { margin: 4px 0; }
@@ -64,7 +66,10 @@
     </style>
   </head>
   <body>
-    <h1>JimakuKasane 字幕重ね</h1>
+    <div class="brand">
+      <img src="/art/ibuki.jpg" alt="" width="40" height="40">
+      <h1>JimakuKasane 字幕重ね</h1>
+    </div>
     <p id="version"></p>
 
     <section id="now" aria-labelledby="now-heading">

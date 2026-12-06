@@ -48,6 +48,7 @@
       dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
+      #empty img { display: block; width: 184px; height: 184px; margin: 0 0 12px; border-radius: 16px; object-fit: cover; }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
       #bulk { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: -6px 0 16px; font-size: 13px; }
       #bulk-count { color: var(--muted); margin: 0 4px; }
@@ -124,7 +125,7 @@
       <button type="button" id="bulk-export" disabled>Export selected</button>
       <button type="button" id="bulk-clear" disabled>Clear selection</button>
     </div>
-    <p id="empty" hidden>Nothing here yet. Words harder than your level are logged while you watch.</p>
+    <p id="empty" hidden><img src="/art/botan-ibuki.jpg" alt="" width="184" height="184">Nothing here yet. Words harder than your level are logged while you watch.</p>
     <p id="no-match" role="status" hidden>No words match these filters.</p>
     <main id="list"></main>
     <dialog id="viewer" aria-label="Screenshot"><img alt="" /></dialog>
