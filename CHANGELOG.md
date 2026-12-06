@@ -5,6 +5,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 ## Unreleased
 
 ### Changed
+- **Saved lines and words are in the notebook.** S and "Save word" now add to the notebook (export them with its Anki export); the popup's "Saved for review" row is gone. Items you saved before are moved over, and an old backup's saved items too.
 - Redesigned popup: a "Now watching" card (episode, source, file, and why there are no subtitles with the next step) on top, then Study and Timing; manual file loading, shortcuts, history and settings (Source / Appearance / Vocabulary) are collapsed. Timing appears once subtitles are loaded.
 - "Off on <site>" is now "Enabled on <site>" (ticked = on); your switched-off sites are kept.
 

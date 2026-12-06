@@ -4,6 +4,8 @@
  * IndexedDB on your computer; nothing is uploaded.
  */
 
+import type { SavedCard } from './cards';
+
 export interface NotebookEntry {
   id?: number;
   /** Dictionary form as usually written (諦める), and its reading. */
@@ -38,6 +40,27 @@ export interface NotebookEntry {
   pos?: string[];
   /** JMdict subject fields (music, sports…); older entries don't have them. */
   topics?: string[];
+}
+
+/** A line or word saved with S / "Save word" (or an old `savedCards` item), as a notebook entry. */
+export function cardEntry(c: SavedCard, extra: Partial<NotebookEntry> = {}): Omit<NotebookEntry, 'shot'> {
+  const word = c.word ?? c.line;
+  return {
+    word,
+    ...(c.reading ? { reading: c.reading } : {}),
+    ...(c.meaning ? { meaning: c.meaning } : {}),
+    level: 'unlisted',
+    line: c.line,
+    start: Math.max(0, c.line.indexOf(word)),
+    length: word.length,
+    episode: `saved:${c.source}`,
+    title: c.source,
+    fileName: c.source,
+    time: c.time,
+    at: Date.parse(c.savedAt) || Date.now(),
+    source: 'click',
+    ...extra,
+  };
 }
 
 /** Setting: log words harder than N`x` (0 = off). Default 3: logs N2, N1 and rare words. */
