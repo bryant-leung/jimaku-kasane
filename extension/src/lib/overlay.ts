@@ -11,6 +11,10 @@ export interface WordTools {
   markAbove: number;
   /** "Save" in the card: the word, its reading and meaning, and the line it's in. */
   saveWord?(word: { word: string; reading?: string; meaning?: string; line: string }): void;
+  /** Words you know, as the notebook logs them: not underlined. */
+  known: ReadonlySet<string>;
+  /** "I know this" in the card. */
+  markKnown?(word: string): void;
 }
 
 /** Shown before subtitles load: nothing, so pages without Japanese subs look untouched. */
@@ -470,7 +474,7 @@ export class Overlay {
     for (const t of tokens) {
       if (t.start > at) parts.push(document.createTextNode(text.slice(at, t.start)));
       const span = document.createElement('span');
-      const marked = isMarked(t, text, words.markAbove);
+      const marked = isMarked(t, text, words.markAbove) && !(t.word && words.known.has(t.word));
       span.className = marked ? 'w mark' : 'w';
       const surface = text.slice(t.start, t.start + t.length);
       const mode = this.style.furigana;
@@ -644,6 +648,20 @@ export class Overlay {
           save.disabled = true;
         });
         card.append(save);
+      }
+      if (this.words.markKnown && !match.name) {
+        const word = (first.u ? first.r[0] : first.k[0]) ?? first.r[0] ?? match.term;
+        const known = el('button', 'save known', this.words.known.has(word) ? 'Known' : 'I know this');
+        known.disabled = this.words.known.has(word);
+        const words = this.words;
+        known.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.selection) card.focus();
+          words.markKnown!(word);
+          known.textContent = 'Known';
+          known.disabled = true;
+        });
+        card.append(known);
       }
       const others = match.entries.slice(1, 3);
       if (others.length) {

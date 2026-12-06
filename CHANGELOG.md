@@ -9,6 +9,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - "Off on <site>" is now "Enabled on <site>" (ticked = on); your switched-off sites are kept.
 
 ### Added
+- **I know this** on the dictionary card: the word loses its underline, stops being logged, and is kept with your learned words. The notebook page can export and import them as a text file, one word per line (#74).
 - The popup follows the system's light or dark theme.
 - "New words this episode": the planned words with reading, meaning and level.
 - Notebook **Back up** and **Restore**: one file with the notebook, screenshots, learned words, saved lines, history, offsets and settings (never the Jimaku key). Restoring merges without deleting or overwriting, and a bad file changes nothing (#73).

@@ -408,6 +408,29 @@ restoreInput.addEventListener('change', async () => {
   }, 'Restore failed partway; restoring the same file again is safe');
 });
 
+// --- Known words: a plain text file, one dictionary form per line ---
+const KNOWN_MAX_BYTES = 2 * 1024 * 1024;
+const KNOWN_MAX_WORDS = 50_000;
+const KNOWN_MAX_LEN = 40;
+$<HTMLButtonElement>('#export-known').addEventListener('click', () => {
+  if (!learned.length) return void (exportStatus.textContent = 'No known words to export yet.');
+  download(new Blob([learned.join('\n') + '\n'], { type: 'text/plain' }), 'known-words', 'txt');
+  exportStatus.textContent = `Exported ${learned.length} known word${learned.length === 1 ? '' : 's'}.`;
+});
+const importKnown = $<HTMLInputElement>('#import-known');
+importKnown.addEventListener('change', async () => {
+  const file = importKnown.files?.[0];
+  importKnown.value = '';
+  if (!file) return;
+  if (file.size > KNOWN_MAX_BYTES) return void (exportStatus.textContent = 'Not imported: the file is over 2 MB.');
+  const words = [...new Set((await file.text()).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l.length <= KNOWN_MAX_LEN))];
+  if (words.length > KNOWN_MAX_WORDS) return void (exportStatus.textContent = `Not imported: over ${KNOWN_MAX_WORDS} words.`);
+  const fresh = words.filter((w) => !learned.includes(w));
+  await setLearned(fresh, true);
+  render();
+  exportStatus.textContent = `Imported ${fresh.length} new known word${fresh.length === 1 ? '' : 's'} (${words.length - fresh.length} already known).`;
+});
+
 async function load(): Promise<void> {
   const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY]);
   learned = (stored[LEARNED_KEY] as string[] | undefined) ?? [];
