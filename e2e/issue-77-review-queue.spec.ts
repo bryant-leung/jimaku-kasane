@@ -88,7 +88,7 @@ test.describe('review in the notebook', () => {
     const start = nb.getByRole('button', { name: /^Review/ });
     await expect(start).toHaveText('Review (2 due)');
     await start.click();
-    const dialog = nb.getByRole('dialog', { name: 'Review' });
+    const dialog = nb.getByRole('dialog', { name: 'Word practice' });
     await expect(dialog.getByText('2 left')).toBeVisible();
     await expect(dialog.locator('mark')).toHaveText('漠然'); // most sightings first
     await expect(dialog.getByText('vague', { exact: false })).toBeHidden();
@@ -110,7 +110,7 @@ test.describe('review in the notebook', () => {
     const nb = await context.newPage();
     await nb.goto(`chrome-extension://${extensionId}/notebook.html`);
     await nb.getByRole('button', { name: /^Review/ }).click();
-    const dialog = nb.getByRole('dialog', { name: 'Review' });
+    const dialog = nb.getByRole('dialog', { name: 'Word practice' });
     const first = await dialog.locator('.rv-line').innerText();
     await dialog.getByRole('button', { name: 'Show answer' }).click();
     await dialog.getByRole('button', { name: 'Again' }).click();
