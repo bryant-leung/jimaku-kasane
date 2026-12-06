@@ -12,6 +12,7 @@ import {
   type VideoRect,
   DEFAULT_LOG_ABOVE,
   episodeEntries,
+  IGNORED_KEY,
   LEARNED_KEY,
   LOG_ABOVE_KEY,
   pickNew,
@@ -687,7 +688,7 @@ async function episodeLines(tabId: number, line: string, g: WordGroup): Promise<
 // --- Study notebook: hard words logged with their line and a screenshot (lib/notebook.ts) ---
 
 /** Each subtitle file's plan: its most useful hard words (lib/episode-plan.ts), by settings. */
-const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number; words: PlanReply['words'] } | null>>();
+const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number; words: PlanReply['words']; total: number; candidateWords: string[] } | null>>();
 async function planFor(state: SubsState, logAbove: number) {
   const size = ((await browser.storage.local.get(PER_EPISODE_KEY))[PER_EPISODE_KEY] as number | undefined) ?? DEFAULT_PER_EPISODE;
   const key = `${state.fileKey}|${logAbove}|${size}`;
@@ -697,11 +698,12 @@ async function planFor(state: SubsState, logAbove: number) {
       (async () => {
         const morph = await loadMorph();
         if (!morph) return null;
-        const real = await episodeCandidates(dictionary, morph, state.cues.filter((c) => !c.partial).map((c) => c.text), logAbove);
+        const seen = new Set<string>();
+        const real = await episodeCandidates(dictionary, morph, state.cues.filter((c) => !c.partial).map((c) => c.text), logAbove, seen);
         const chosen = planEpisode(real, size);
         const byWord = new Map(real.map((c) => [c.word, c]));
         const words = [...chosen].map((w) => byWord.get(w)!).map(({ word, reading, meaning, level }) => ({ word, reading, meaning, level }));
-        return { chosen, candidates: real.length, words };
+        return { chosen, candidates: real.length, words, total: seen.size, candidateWords: real.map((c) => c.word) };
       })(),
     );
     if (plans.size > 20) plans.delete(plans.keys().next().value!);
@@ -743,7 +745,8 @@ function noteWords(
     }
     const points = patterns.map((p) => ({ p, word: p.point.pattern }));
     const already = (await episodeEntries(state.fileKey)).map((x) => x.word);
-    const learned = ((await browser.storage.local.get(LEARNED_KEY))[LEARNED_KEY] as string[] | undefined) ?? [];
+    const skip = await browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]);
+    const learned = [...((skip[LEARNED_KEY] as string[] | undefined) ?? []), ...((skip[IGNORED_KEY] as string[] | undefined) ?? [])];
     const pick = new Set(pickNew([...found.map((f) => f.word), ...points.map((p) => p.word)], already, learned));
     const chosen = found.filter((f) => pick.delete(f.word));
     const chosenPoints = points.filter((p) => pick.delete(p.word));
@@ -1283,7 +1286,11 @@ async function handle(
       if (!state || state.live) return null;
       const logAbove = ((await browser.storage.local.get(LOG_ABOVE_KEY))[LOG_ABOVE_KEY] as number | undefined) ?? DEFAULT_LOG_ABOVE;
       const plan = logAbove ? await planFor(state, logAbove).catch(() => null) : null;
-      return plan && ({ candidates: plan.candidates, chosen: plan.chosen.size, words: plan.words } satisfies PlanReply);
+      if (!plan) return null;
+      const skip = await browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]);
+      const done = new Set([...((skip[LEARNED_KEY] as string[] | undefined) ?? []), ...((skip[IGNORED_KEY] as string[] | undefined) ?? [])]);
+      const unknown = plan.candidateWords.filter((w) => !done.has(w)).length;
+      return { candidates: plan.candidates, chosen: plan.chosen.size, words: plan.words, total: plan.total, unknown } satisfies PlanReply;
     }
     case 'notebook-count':
       return countEntries().catch(() => 0);

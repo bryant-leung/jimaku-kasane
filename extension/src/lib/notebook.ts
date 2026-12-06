@@ -45,6 +45,8 @@ export const DEFAULT_LOG_ABOVE = 3;
 export const LEARNED_KEY = 'notebookLearned';
 /** When each word was marked learned (ms), for "learned this week". */
 export const LEARNED_AT_KEY = 'notebookLearnedAt';
+/** Words you chose to ignore (dictionary forms): not logged, not underlined, hidden with the learned ones. */
+export const IGNORED_KEY = 'notebookIgnored';
 /** Safety valve: a dense episode can't flood the notebook. */
 export const MAX_PER_EPISODE = 80;
 /** Screenshot width, px (JPEG, ~40 KB). */

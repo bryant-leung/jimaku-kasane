@@ -577,7 +577,8 @@ const showPlan = () =>
     )
     .then((p) => {
       const note = !p ? '' : p.chosen < p.candidates ? `This episode: the ${p.chosen} most useful of ${p.candidates} hard words` : `This episode: all ${p.candidates} hard words`;
-      if (planNote.textContent !== note) planNote.textContent = note; // a live region: don't re-announce
+      const share = p && p.total ? ` · you likely know about ${Math.round((1 - p.unknown / p.total) * 100)}% of its ${p.total} words, ${p.unknown} worth learning` : '';
+      if (planNote.textContent !== note + share) planNote.textContent = note + share; // a live region: don't re-announce
       showWords(p?.words ?? []);
     })
     .catch(() => {});
