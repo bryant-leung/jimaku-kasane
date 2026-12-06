@@ -6,7 +6,7 @@
 import { SAVED_CARDS_KEY } from './cards';
 import { PER_EPISODE_KEY } from './episode-plan';
 import { HISTORY_KEY, HISTORY_MAX } from './history';
-import { IGNORED_KEY, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, LOG_ABOVE_KEY, openNotebook, req, type NotebookEntry } from './notebook';
+import { IGNORED_KEY, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, LOG_ABOVE_KEY, NOTE_MAX, NOTES_KEY, openNotebook, req, type NotebookEntry } from './notebook';
 import {
   autoOffKey, COMPARE_REPORTS_KEY, DISABLED_SITES_KEY, ENABLED_KEY, filePickKey, LISTEN_MODE_KEY, LIVE_DRAFTS_KEY,
   MARK_ABOVE_KEY, offsetKey, PREPARE_AHEAD_KEY, STUDY_MODE_KEY, SUB_STYLE_KEY, SYNC_BIAS_KEY, syncAtKey, syncedKey, syncedShowKey,
@@ -20,7 +20,7 @@ const VERSION = 1;
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 const MAX_ITEMS = 50_000;
 const MAX_SHOT_BYTES = 2 * 1024 * 1024;
-const MAX_TEXT = 10_000;
+const MAX_TEXT = NOTE_MAX;
 
 type Check = (v: unknown) => boolean;
 type Obj = Record<string, unknown>;
@@ -74,6 +74,7 @@ const BACKUP_KEYS: Record<string, Rule> = {
   [LEARNED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
   [IGNORED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
   [LEARNED_AT_KEY]: { ok: record(num), merge: fill() },
+  [NOTES_KEY]: { ok: record(str), merge: fill() },
   [SAVED_CARDS_KEY]: {
     ok: list(shape({ id: str, line: str, word: opt(str), reading: opt(str), meaning: opt(str), source: str, time: num, savedAt: str })),
     merge: (a: { id: string }[], b: { id: string }[]) => union(a, b, (c) => c.id),
