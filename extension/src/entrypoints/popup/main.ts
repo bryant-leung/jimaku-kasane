@@ -12,6 +12,7 @@ import {
   MARK_ABOVE_KEY,
   LIVE_DRAFTS_KEY,
   STUDY_MODE_KEY,
+  SENTENCE_AUDIO_KEY,
   LISTEN_MODE_KEY,
   SUB_STYLE_KEY,
   DEFAULT_SUB_STYLE,
@@ -429,6 +430,9 @@ listenBox.addEventListener('change', () => void browser.storage.local.set({ [LIS
 const studyBox = $<HTMLInputElement>('#study-mode');
 void browser.storage.local.get(STUDY_MODE_KEY).then((s) => (studyBox.checked = s[STUDY_MODE_KEY] === true));
 studyBox.addEventListener('change', () => void browser.storage.local.set({ [STUDY_MODE_KEY]: studyBox.checked }));
+const audioBox = $<HTMLInputElement>('#sentence-audio');
+void browser.storage.local.get(SENTENCE_AUDIO_KEY).then((s) => (audioBox.checked = s[SENTENCE_AUDIO_KEY] === true));
+audioBox.addEventListener('change', () => void browser.storage.local.set({ [SENTENCE_AUDIO_KEY]: audioBox.checked }));
 const markSelect = $<HTMLSelectElement>('#mark-above');
 void browser.storage.local.get(MARK_ABOVE_KEY).then((s) => {
   markSelect.value = String(typeof s[MARK_ABOVE_KEY] === 'number' ? s[MARK_ABOVE_KEY] : DEFAULT_MARK_ABOVE);

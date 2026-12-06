@@ -66,6 +66,8 @@ export type ExtRequest =
    * `clean`: the player's control bar is hidden, so a tab screenshot can be taken.
    */
   | { type: 'notebook-line'; text: string; time: number; clean?: boolean; frame?: string }
+  /** Content → background: the sound of the line logged at video time `time` (base64 WAV), once it has played. */
+  | { type: 'line-clip'; text: string; time: number; wav: string }
   /** Top frame → background: where the video is in the tab (CSS px + viewport width), null in fullscreen. */
   | { type: 'video-rect'; rect: { x: number; y: number; w: number; h: number; vw: number } | null }
   /** Notebook → background: open the episode page and jump to video time `time` once its video appears. */
@@ -165,6 +167,8 @@ export const DEFAULT_SUB_STYLE: SubStyle = { scale: 100, raise: 0, box: false, f
 export const LISTEN_MODE_KEY = 'listenMode';
 /** Pause after each Japanese line (storage.local, default off). */
 export const STUDY_MODE_KEY = 'studyMode';
+/** Keep each logged line's own sound in the notebook (storage.local, default off). */
+export const SENTENCE_AUDIO_KEY = 'sentenceAudio';
 export const DISABLED_SITES_KEY = 'disabledSites';
 
 /** The page's hostname, also from inside a cross-origin player iframe. */

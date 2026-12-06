@@ -18,6 +18,8 @@ export interface NotebookEntry {
   length: number;
   /** Screenshot id in the `shots` store (shared by the words of one line). */
   shot?: number;
+  /** The line's sound (a WAV), in the same `shots` store, shared by the words of one line. */
+  clip?: number;
   /** One subtitle file = one episode. */
   episode: string;
   /** Page title (show and episode as the site names them), the file and the page. */
@@ -138,6 +140,24 @@ export async function addEntries(entries: Omit<NotebookEntry, 'shot'>[], shot: B
   });
 }
 
+/** Attaches a line's sound to the entries logged for that line at that time; false when there are none to take it. */
+export async function addClip(episode: string, line: string, time: number, clip: Blob): Promise<boolean> {
+  const db = await openNotebook();
+  const tx = db.transaction(['entries', 'shots'], 'readwrite');
+  const rows = ((await req(tx.objectStore('entries').index('episode').getAll(episode))) as NotebookEntry[]).filter(
+    (e) => e.line === line && Math.abs(e.time - time) < 0.01 && e.clip === undefined,
+  );
+  if (rows.length) {
+    const id = (await req(tx.objectStore('shots').add(clip))) as number;
+    for (const e of rows) tx.objectStore('entries').put({ ...e, clip: id });
+  }
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  return rows.length > 0;
+}
+
 export async function getShot(id: number): Promise<Blob | undefined> {
   const db = await openNotebook();
   return req(db.transaction('shots').objectStore('shots').get(id) as IDBRequest<Blob | undefined>);
@@ -159,16 +179,17 @@ export function pickNew(candidates: string[], already: readonly string[], learne
   return out;
 }
 
-/** Deletes an entry, and its screenshot when no other entry uses it. */
+/** Deletes an entry, and its screenshot and clip when no other entry uses them. */
 export async function deleteEntry(id: number): Promise<void> {
   const db = await openNotebook();
   const tx = db.transaction(['entries', 'shots'], 'readwrite');
   const entries = tx.objectStore('entries');
   const entry = (await req(entries.get(id))) as NotebookEntry | undefined;
   entries.delete(id);
-  if (entry?.shot !== undefined) {
-    const others = ((await req(entries.getAll())) as NotebookEntry[]).filter((e) => e.shot === entry.shot && e.id !== id);
-    if (!others.length) tx.objectStore('shots').delete(entry.shot);
+  const rest = entry && ((await req(entries.getAll())) as NotebookEntry[]).filter((e) => e.id !== id);
+  for (const key of ['shot', 'clip'] as const) {
+    const used = entry?.[key];
+    if (used !== undefined && !rest!.some((e) => e[key] === used)) tx.objectStore('shots').delete(used);
   }
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();

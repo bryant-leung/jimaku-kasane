@@ -131,20 +131,24 @@ export async function buildApkg(
   const named = new Map<number, string>();
   let id = now;
   for (const [i, e] of entries.entries()) {
-    let picture = '';
-    if (e.shot !== undefined) {
-      if (!named.has(e.shot)) {
-        const bytes = await shot(e.shot);
+    // Screenshots and clips share one id space (the `shots` store), so each file is named by its id.
+    const file = async (id: number | undefined, ext: string) => {
+      if (id === undefined) return undefined;
+      if (!named.has(id)) {
+        const bytes = await shot(id);
         if (bytes) {
-          const name = `jimaku-kasane-${e.shot}.jpg`;
+          const name = `jimaku-kasane-${id}.${ext}`;
           media[String(files.length)] = name;
           files.push({ name: String(files.length), data: bytes });
-          named.set(e.shot, name);
+          named.set(id, name);
         }
       }
-      const name = named.get(e.shot);
-      if (name) picture = `<img src="${name}">`;
-    }
+      return named.get(id);
+    };
+    const pictureName = await file(e.shot, 'jpg');
+    const picture = pictureName ? `<img src="${pictureName}">` : '';
+    const clipName = await file(e.clip, 'wav');
+    const sound = clipName ? `[sound:${clipName}]` : '';
     const sentence = `${esc(e.line.slice(0, e.start))}<b>${esc(e.line.slice(e.start, e.start + e.length))}</b>${esc(e.line.slice(e.start + e.length))}`;
     const source = esc([e.title ?? e.fileName, clock(e.time)].join(' · '));
     const level = e.kind === 'grammar' ? `${e.level} grammar` : e.level;
@@ -152,7 +156,7 @@ export async function buildApkg(
     // Control characters go, as \x1f separates fields.
     const mine = esc((notes[e.word] ?? '').replace(/[^\P{Cc}\n]/gu, '')).replace(/\n/g, '<br>');
     const meaning = esc(e.meaning ?? '') + (mine && `<div class="note">${mine}</div>`);
-    const flds = [esc(e.word), esc(e.reading ?? ''), meaning, esc(level), sentence, picture, source].join('\x1f');
+    const flds = [esc(e.word), esc(e.reading ?? ''), meaning, esc(level), sentence + sound, picture, source].join('\x1f');
     const tags = ` jimaku-kasane ${e.kind === 'grammar' ? 'grammar' : 'word'} ${e.level.replace(/\s+/g, '_')} `;
     const nid = id++;
     db.run('INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, "")', [nid, await guidFor(e), MODEL_ID, sec, tags, flds, e.word]);
@@ -162,7 +166,7 @@ export async function buildApkg(
       const text = `${plain(e.line.slice(0, e.start))}{{c1::${blank}}}${plain(e.line.slice(e.start + e.length))}`;
       const extra =
         `<div class="reading">${esc(e.reading ?? '')}</div><div class="meaning">${meaning}</div><div class="level">${esc(level)}</div>` +
-        `<div class="picture">${picture}</div><div class="source">${source}</div>`;
+        `<div class="picture">${picture}</div><div class="source">${source}</div>${sound}`;
       const cnid = id++;
       db.run('INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, "")', [cnid, await guidFor(e, '|cloze'), CLOZE_MODEL_ID, sec, `${tags}cloze `, [text, extra].join('\x1f'), e.word]);
       db.run('INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, "")', [id++, cnid, DECK_ID, sec, i]);
