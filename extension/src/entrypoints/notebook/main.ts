@@ -5,6 +5,7 @@ import { allEntries, deleteEntry, filterEntries, getShot, IGNORED_KEY, isWebUrl,
 import { fetchHttp } from '@/lib/autosubs';
 import { checkSize, makeBackup, parseBackup, restoreBackup, type Backup } from '@/lib/backup';
 import { Dictionary } from '@/lib/dict';
+import { DEFAULT_REVIEW_NEW, grade, reviewQueue, REVIEW_NEW_KEY, REVIEWS_KEY, sightingFor, type Grade, type ReviewState } from '@/lib/review';
 
 const NAME_LEVELS = new Set(['Name', 'Place', 'Organisation', 'Proper noun']);
 import { fetchGenres, GENRES_KEY } from '@/lib/genres';
@@ -484,6 +485,73 @@ restoreInput.addEventListener('change', async () => {
   }, 'Restore failed partway; restoring the same file again is safe');
 });
 
+// --- Daily review (lib/review.ts) ---
+let reviews: Record<string, ReviewState> = {};
+let reviewNew = DEFAULT_REVIEW_NEW;
+const reviewDialog = $<HTMLDialogElement>('#review');
+const reviewBody = $<HTMLDivElement>('#review-body');
+const reviewNewInput = $<HTMLInputElement>('#review-new');
+const startReview = $<HTMLButtonElement>('#start-review');
+const dueNow = () => reviewQueue(mergeCards(entries), reviews, new Set([...learned, ...ignored]), Date.now(), reviewNew);
+
+function refreshReview(): void {
+  const n = dueNow().length;
+  startReview.textContent = n ? `Review (${n} due)` : 'Review';
+  startReview.disabled = n === 0;
+}
+reviewNewInput.addEventListener('change', async () => {
+  reviewNew = Math.max(0, Math.min(100, Math.floor(Number(reviewNewInput.value) || 0)));
+  reviewNewInput.value = String(reviewNew);
+  await browser.storage.local.set({ [REVIEW_NEW_KEY]: reviewNew });
+  refreshReview();
+});
+
+function reviewStep(queue: ReturnType<typeof dueNow>, done: number): void {
+  reviewBody.replaceChildren();
+  const c = queue[0];
+  if (!c) {
+    reviewBody.append(el('p', '', `Done: ${done} review${done === 1 ? '' : 's'}.`));
+    const close = el('button', '', 'Close');
+    close.addEventListener('click', () => reviewDialog.close());
+    reviewBody.append(close);
+    return;
+  }
+  const e = sightingFor(c, reviews[c.word]?.reps ?? 0);
+  reviewBody.append(el('p', 'rv-count', `${queue.length} left`));
+  if (e.shot !== undefined) reviewBody.append(image(e.shot, ''));
+  const line = el('div', 'rv-line');
+  line.append(e.line.slice(0, e.start), el('mark', '', e.line.slice(e.start, e.start + e.length)), e.line.slice(e.start + e.length));
+  reviewBody.append(line);
+  const answer = el('div', 'rv-answer');
+  answer.hidden = true;
+  answer.append(el('strong', '', c.word), ` ${c.reading ?? ''} · ${c.level} · ${c.meaning ?? ''}`);
+  const show = el('button', '', 'Show answer');
+  const buttons = el('div', 'rv-buttons');
+  buttons.hidden = true;
+  for (const [g, label] of [['again', 'Again'], ['good', 'Good'], ['easy', 'Easy']] as [Grade, string][]) {
+    const b = el('button', '', label);
+    b.addEventListener('click', async () => {
+      reviews = { ...reviews, [c.word]: grade(reviews[c.word], g, Date.now()) };
+      await browser.storage.local.set({ [REVIEWS_KEY]: reviews });
+      // Again: once more at the end of this session; the schedule says 10 minutes.
+      reviewStep(g === 'again' ? [...queue.slice(1), c] : queue.slice(1), done + 1);
+    });
+    buttons.append(b);
+  }
+  show.addEventListener('click', () => {
+    show.hidden = true;
+    answer.hidden = false;
+    buttons.hidden = false;
+    buttons.querySelector('button')?.focus();
+  });
+  reviewBody.append(show, answer, buttons);
+}
+startReview.addEventListener('click', () => {
+  reviewStep(dueNow(), 0);
+  reviewDialog.showModal();
+});
+reviewDialog.addEventListener('close', refreshReview);
+
 // --- Known words: a plain text file, one dictionary form per line ---
 const KNOWN_MAX_BYTES = 2 * 1024 * 1024;
 const KNOWN_MAX_WORDS = 50_000;
@@ -508,13 +576,17 @@ importKnown.addEventListener('change', async () => {
 });
 
 async function load(): Promise<void> {
-  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY, IGNORED_KEY, NOTES_KEY]);
+  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY, IGNORED_KEY, NOTES_KEY, REVIEWS_KEY, REVIEW_NEW_KEY]);
+  reviews = (stored[REVIEWS_KEY] as Record<string, ReviewState> | undefined) ?? {};
+  reviewNew = typeof stored[REVIEW_NEW_KEY] === 'number' ? (stored[REVIEW_NEW_KEY] as number) : DEFAULT_REVIEW_NEW;
+  reviewNewInput.value = String(reviewNew);
   ignored = (stored[IGNORED_KEY] as string[] | undefined) ?? [];
   learned = (stored[LEARNED_KEY] as string[] | undefined) ?? [];
   learnedAt = (stored[LEARNED_AT_KEY] as Record<string, number> | undefined) ?? {};
   notes = (stored[NOTES_KEY] as Record<string, string> | undefined) ?? {};
   entries = await allEntries();
   render();
+  refreshReview();
 }
 void load();
 // New words arrive while an episode plays in another tab.

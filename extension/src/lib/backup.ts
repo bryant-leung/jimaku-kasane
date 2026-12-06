@@ -12,6 +12,7 @@ import {
   autoOffKey, COMPARE_REPORTS_KEY, DISABLED_SITES_KEY, ENABLED_KEY, filePickKey, LISTEN_MODE_KEY, LIVE_DRAFTS_KEY,
   MARK_ABOVE_KEY, offsetKey, PREPARE_AHEAD_KEY, SENTENCE_AUDIO_KEY, STUDY_MODE_KEY, SUB_STYLE_KEY, SYNC_BIAS_KEY, syncAtKey, syncedKey, syncedShowKey,
 } from './subs';
+import { REVIEW_NEW_KEY, REVIEWS_KEY } from './review';
 import { BIAS_LOG_KEY, BIAS_LOG_MAX } from './sync-bias';
 
 const APP = 'jimaku-kasane';
@@ -76,6 +77,8 @@ const BACKUP_KEYS: Record<string, Rule> = {
   [LEARNED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
   [IGNORED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
   [LEARNED_AT_KEY]: { ok: record(num), merge: fill() },
+  [REVIEWS_KEY]: { ok: record(shape({ due: num, interval: num, reps: index, first: num })), merge: fill() },
+  [REVIEW_NEW_KEY]: setting(index),
   [NOTES_KEY]: { ok: record(str), merge: fill() },
   [SAVED_CARDS_KEY]: {
     ok: list(shape({ id: str, line: str, word: opt(str), reading: opt(str), meaning: opt(str), source: str, time: num, savedAt: str })),
