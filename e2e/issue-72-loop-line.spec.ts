@@ -131,10 +131,17 @@ test.describe('loop line', () => {
     await expect(page.getByText('Loop off')).toBeHidden();
   });
 
+  /** One press at a time: a press made before the last offset is stored can be lost. */
+  async function earlier(page: Page, from: number, to: number): Promise<void> {
+    for (let s = from; s <= to; s++) {
+      await page.keyboard.press('Shift+BracketLeft');
+      await expect(page.getByText(`Offset -${s}.0s`)).toBeVisible();
+    }
+  }
+
   test('no loop, and no seek storm, for a line the offset puts before the video starts', async ({ context, extensionId }) => {
     const { page } = await looping(context, extensionId);
-    for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+BracketLeft'); // line 2 now ends before 0
-    await expect(page.getByText('Offset -9.0s')).toBeVisible();
+    await earlier(page, 1, 9); // line 2 now ends before 0
     await page.evaluate(() => {
       const v = document.querySelector('video')!;
       v.pause();
@@ -143,8 +150,7 @@ test.describe('loop line', () => {
     await page.evaluate(() => ((window as unknown as { seeks: number[] }).seeks.length = 0));
     await page.waitForTimeout(500);
     expect((await seeks(page)()).length).toBeLessThanOrEqual(1); // the line above, at most
-    for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+BracketLeft'); // -16 s: lines 1-4 end before 0
-    await expect(page.getByText('Offset -16.0s')).toBeVisible();
+    await earlier(page, 10, 16); // lines 1-4 end before 0
     await page.evaluate(() => ((window as unknown as { seeks: number[] }).seeks.length = 0));
     await page.keyboard.press('l'); // the last line started at 0 is line 4, over before the video starts
     await page.waitForTimeout(1000);
@@ -244,6 +250,8 @@ test.describe('loop line', () => {
     await page.getByLabel('Search').press('l');
     await expect(page.getByLabel('Search')).toHaveValue('l');
     await expect(page.getByText('Looping line')).toBeHidden();
+    await page.getByLabel('Search').press('h'); // hold-to-reveal leaves it alone too
+    await expect(page.getByLabel('Search')).toHaveValue('lh');
   });
 
   test('ignored while typing in a text field', async ({ context, extensionId }) => {
