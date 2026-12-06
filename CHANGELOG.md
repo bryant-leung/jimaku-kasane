@@ -26,6 +26,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
 
 ### Fixed
+- The popup title is larger, so it stands out from the section headings and body text.
 - The notebook level filter has N4, N5 and Unlisted (those words no longer show up under Names), and filters that match nothing say so instead of leaving a blank page.
 - Hotkeys such as `R` and `S` are no longer taken while typing in a field inside a web component.
 - The popup no longer shows a site switch with an empty name on pages such as chrome://.
@@ -41,6 +42,7 @@ Words are judged with the whole line, difficulty follows the published JLPT list
 - When Jimaku has several files, Japanese-only files come before ones that also hold Chinese or English (`[CHS, JPN]`, `JP&CHS`, `简日`, `日英`, bilingual); a bilingual file is still used when it is the only one (#66).
 
 ### Fixed
+- The popup title is larger, so it stands out from the section headings and body text.
 - Jimaku files named `第N話` match their episode, and a file that states another episode (`第79話`, `S06E01`) is dropped; a guessed number (a year, "Part 2") never drops a file (#67, #68).
 - Japanese words such as 一日中 are no longer read as Japanese plus Chinese when ranking Jimaku files (#68).
 
@@ -61,6 +63,7 @@ Timing that keeps itself right: auto-sync re-checks all episode, ignores opening
 - When Jimaku has several subtitle files for an episode, the best one loads: signs- or songs-only tracks, other languages, whole-season batches and files far smaller than the rest come last, and the file named with the episode and the fuller one come first. The popup lists the others under "Jimaku file" to switch to, and the one you pick loads first the next time you open that episode (#59).
 
 ### Fixed
+- The popup title is larger, so it stands out from the section headings and body text.
 - Steadier test suite: tests wait for the page to have the lines before pressing keys, screenshots tolerate JPEG noise, and pointer moves made before a video is attached count as possibly over it (#57, #60, #61, #63).
 - Auto-sync after a page reload hears the reloaded page (it ignored its audio as another video's) (#62).
 - Opening another file in the tab stops the previous file's auto-sync, also when the new file isn't auto-synced (#62).
@@ -84,6 +87,7 @@ Smarter words: a difficulty score from real-use frequency, show-aware picking, s
 - Live transcription shows each line once, finished, instead of a draft that changes while the line is spoken; drafts are a setting now, off by default (#44).
 
 ### Fixed
+- The popup title is larger, so it stands out from the section headings and body text.
 - Notebook screenshots come from the video's own picture: they work while you're in another tab and never show the player's controls (falls back to a tab screenshot when a site doesn't allow it) (#43).
 - Text in brackets (speaker labels （久美子）, readings like 北宇治(きたうじ)) is never underlined or logged; うじ was being logged as 氏 (#42).
 - A notebook card without a screenshot shows a slim note instead of an empty frame (#42).
