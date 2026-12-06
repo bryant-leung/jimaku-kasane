@@ -72,10 +72,10 @@ test.describe('whisper fallback', () => {
     const popup = await openPopup(context, extensionId, page);
     await expect(popup.getByText(/Transcribing live with Whisper/)).toBeVisible();
     await expect(popup.getByText(/Nothing to press/)).toBeVisible();
-    await expect(popup.getByRole('status')).toHaveText(/^Loaded Live transcription: .* ep 44 \(\d+ cues\)$/);
+    await expect(popup.locator('#status')).toHaveText(/^Loaded Live transcription: .* ep 44 \(\d+ cues\)$/);
 
     // P3-42: "Check Jimaku again" must not throw away lines already transcribed.
-    const count = () => popup.getByRole('status').textContent().then((s) => Number(s?.match(/\((\d+) cues\)/)?.[1]));
+    const count = () => popup.locator('#status').textContent().then((s) => Number(s?.match(/\((\d+) cues\)/)?.[1]));
     const before = await count();
     await popup.getByRole('button', { name: 'Check Jimaku again' }).click();
     await expect(popup.getByText(/Transcribing live with Whisper/)).toBeVisible();
@@ -244,7 +244,7 @@ test.describe('whisper fallback with real autoplay rules', () => {
     // Nobody clicks anything in the copy; an AudioContext there would never start.
     await expect.poll(() => requests.length, { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
     const popup = await openPopup(context, extensionId, page);
-    await expect(popup.getByRole('status')).toHaveText(/\([1-9]\d* cues\)/);
+    await expect(popup.locator('#status')).toHaveText(/\([1-9]\d* cues\)/);
   });
 });
 

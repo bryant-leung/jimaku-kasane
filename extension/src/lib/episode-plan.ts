@@ -21,6 +21,16 @@ export interface Candidate {
   common: boolean;
   /** Lines of this episode it appears in. */
   count: number;
+  reading?: string;
+  /** First sense, shortened. */
+  meaning?: string;
+}
+
+/** The background's answer to the popup's `notebook-plan`: the chosen words, most useful first. */
+export interface PlanReply {
+  candidates: number;
+  chosen: number;
+  words: Pick<Candidate, 'word' | 'reading' | 'meaning' | 'level'>[];
 }
 
 const LEVEL_WEIGHT: Record<string, number> = { N1: 3, rare: 2.5, N2: 2, N3: 1.5 };
@@ -68,6 +78,7 @@ export async function episodeCandidates(dict: Dictionary, morph: Morph, lines: r
       if (m.partial || !e) continue;
       const word = wordOf(g, m);
       addCandidate(candidates, word, levelLabel(e), e.c === 1);
+      Object.assign(candidates.get(word)!, { reading: e.r[0], meaning: e.s[0]?.[1].split('; ').slice(0, 3).join('; ') });
       const run = nounRun(groups, i);
       if (run) {
         const whole = groups.slice(run[0], run[1] + 1).map((x) => x.surface).join('');

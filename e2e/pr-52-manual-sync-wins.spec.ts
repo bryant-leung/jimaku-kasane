@@ -28,10 +28,10 @@ test('nudging the offset while auto-sync listens stops it from overwriting yours
   await expect(popup.getByText(/^Auto-sync: listening while you watch/)).toBeVisible({ timeout: 30_000 });
 
   await popup.getByRole('button', { name: '+0.1s' }).click();
-  await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.1s');
+  await expect(popup.locator('#offset')).toHaveText('+0.1s');
 
   // Without the fix, auto-sync lands on about +3.2 s within ~40 s of audio.
   await page.waitForTimeout(45_000);
-  await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.1s');
+  await expect(popup.locator('#offset')).toHaveText('+0.1s');
   await expect(popup.getByText(/^Auto-synced/)).toHaveCount(0);
 });

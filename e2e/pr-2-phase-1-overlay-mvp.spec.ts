@@ -158,7 +158,7 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await expect(popup.getByRole('alert')).toBeHidden();
     await setTime(page, 2);
     await expect(overlayIn(page)).toHaveText('はじめまして');
@@ -170,7 +170,7 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.ass');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.ass (3 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.ass (3 cues)');
     await setTime(page, 1.5);
     await expect(overlayIn(page)).toHaveText('こんにちは');
   });
@@ -181,11 +181,11 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
 
     await loadFile(popup, 'notes.txt');
     await expect(popup.getByRole('alert')).toHaveText('Unsupported file type: .txt. Use .srt or .ass.');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await setTime(page, 2);
     await expect(overlayIn(page)).toHaveText('はじめまして'); // previous cues kept
   });
@@ -196,7 +196,7 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'malformed.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded malformed.srt (2 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded malformed.srt (2 cues)');
     await expect(popup.getByRole('alert')).toHaveText('Skipped 1 invalid cue (line 6: Invalid timestamp)');
     await setTime(page, 6.5);
     await expect(overlayIn(page)).toHaveText('もう一つ');
@@ -208,9 +208,9 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await loadFile(popup, 'sample.ass');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.ass (3 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.ass (3 cues)');
     await setTime(page, 2);
     await expect(overlayIn(page)).toHaveText('こんにちは');
     await expect(overlayIn(page).locator('div')).toHaveCount(1);
@@ -222,7 +222,7 @@ test.describe('loading a subtitle file', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, { name: 'sjis.srt', mimeType: 'application/x-subrip', buffer: SJIS_SRT });
-    await expect(popup.getByRole('status')).toHaveText('Loaded sjis.srt (1 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sjis.srt (1 cues)');
     await setTime(page, 2);
     await expect(overlayIn(page)).toHaveText('日本語です');
 
@@ -238,7 +238,7 @@ test.describe('rendering and sync', () => {
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await popup.close();
   });
   const sitePage = (context: import('@playwright/test').BrowserContext) =>
@@ -304,7 +304,7 @@ test.describe('rendering in special places', () => {
     await page.goto(`${SITE}/fullscreen`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await page.bringToFront();
 
     await page.getByRole('button', { name: 'Fullscreen' }).click();
@@ -324,7 +324,7 @@ test.describe('rendering in special places', () => {
     await page.goto(`${SITE}/embed`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     const frame = page.frame({ url: /player\.test/ })!;
     await setTime(frame, 2);
     await expect(overlayIn(page.frameLocator(`iframe[src^="${PLAYER}"]`))).toHaveText('はじめまして');
@@ -349,7 +349,7 @@ test.describe('on/off switches', () => {
   });
 
   // P1-54
-  test('"Off on this site" hides the overlay on that site only, also inside its player iframe', async ({
+  test('"Enabled on this site" unticked hides the overlay on that site only, also inside its player iframe', async ({
     context,
     extensionId,
   }) => {
@@ -360,7 +360,7 @@ test.describe('on/off switches', () => {
     const player = page.frameLocator(`iframe[src^="${PLAYER}"]`);
     await expect(overlayIn(player)).toHaveCount(1);
 
-    await popup.getByLabel('Off on anime-site.test').check();
+    await popup.getByLabel('Enabled on anime-site.test').uncheck();
     await expect(overlayIn(player)).toHaveCount(0);
 
     const other = await context.newPage();
@@ -376,7 +376,7 @@ test.describe('offset', () => {
     await page.goto(`${SITE}${url}`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.srt (4 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.srt (4 cues)');
     await page.bringToFront();
     // Hotkeys do nothing until the page itself has the lines (a moment after the popup says so).
     await setTime(page, 2);
@@ -407,7 +407,7 @@ test.describe('offset', () => {
     await page.keyboard.press('Shift+BracketRight');
     await page.keyboard.press('Shift+BracketRight');
     await expect(page.getByText('Offset +2.0s')).toBeVisible();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+2.0s');
+    await expect(popup.locator('#offset')).toHaveText('+2.0s');
 
     await page.keyboard.press('Backslash');
     await expect(page.getByText('Offset +0.0s')).toBeVisible();
@@ -420,7 +420,7 @@ test.describe('offset', () => {
     await input.click();
     await page.keyboard.type('a]b');
     await expect(input).toHaveValue('a]b');
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
   });
 
   // P1-26
@@ -442,16 +442,16 @@ test.describe('offset', () => {
   test('offset is separate per subtitle file', async ({ context, extensionId }) => {
     const { page, popup } = await setup(context, extensionId);
     await popup.getByRole('button', { name: '+1s' }).click();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+1.0s');
+    await expect(popup.locator('#offset')).toHaveText('+1.0s');
 
     await loadFile(popup, 'sample.ass');
-    await expect(popup.getByRole('status')).toHaveText('Loaded sample.ass (3 cues)');
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#status')).toHaveText('Loaded sample.ass (3 cues)');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
     await setTime(page, 1.5);
     await expect(overlayIn(page)).toHaveText('こんにちは');
 
     await loadFile(popup, 'sample.srt');
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+1.0s');
+    await expect(popup.locator('#offset')).toHaveText('+1.0s');
   });
 
   // P1-39
@@ -459,7 +459,7 @@ test.describe('offset', () => {
     const { page, popup } = await setup(context, extensionId);
     await popup.getByRole('button', { name: '-0.1s' }).click();
     await popup.getByRole('button', { name: '-1s' }).click();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('-1.1s');
+    await expect(popup.locator('#offset')).toHaveText('-1.1s');
     await setTime(page, 0.5);
     await expect(overlayIn(page)).toHaveText('はじめまして'); // cue A now -0.1–1.9
     await setTime(page, 2);

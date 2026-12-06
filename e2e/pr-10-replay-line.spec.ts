@@ -83,7 +83,7 @@ test.describe('replay line', () => {
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, { name: 'lines.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(SRT) });
     await popup.getByRole('button', { name: '+1s', exact: true }).click(); // lines show 1 s later
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+1.0s');
+    await expect(popup.locator('#offset')).toHaveText('+1.0s');
     await page.bringToFront();
     await playInto(page, LINE3 + 1 + 1.3);
     await page.keyboard.press('r');
