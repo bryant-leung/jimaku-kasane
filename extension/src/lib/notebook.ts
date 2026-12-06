@@ -4,6 +4,8 @@
  * IndexedDB on your computer; nothing is uploaded.
  */
 
+import type { SavedCard } from './cards';
+
 export interface NotebookEntry {
   id?: number;
   /** Dictionary form as usually written (諦める), and its reading. */
@@ -18,6 +20,8 @@ export interface NotebookEntry {
   length: number;
   /** Screenshot id in the `shots` store (shared by the words of one line). */
   shot?: number;
+  /** The line's sound (a WAV), in the same `shots` store, shared by the words of one line. */
+  clip?: number;
   /** One subtitle file = one episode. */
   episode: string;
   /** Page title (show and episode as the site names them), the file and the page. */
@@ -38,6 +42,27 @@ export interface NotebookEntry {
   topics?: string[];
 }
 
+/** A line or word saved with S / "Save word" (or an old `savedCards` item), as a notebook entry. */
+export function cardEntry(c: SavedCard, extra: Partial<NotebookEntry> = {}): Omit<NotebookEntry, 'shot'> {
+  const word = c.word ?? c.line;
+  return {
+    word,
+    ...(c.reading ? { reading: c.reading } : {}),
+    ...(c.meaning ? { meaning: c.meaning } : {}),
+    level: 'unlisted',
+    line: c.line,
+    start: Math.max(0, c.line.indexOf(word)),
+    length: word.length,
+    episode: `saved:${c.source}`,
+    title: c.source,
+    fileName: c.source,
+    time: c.time,
+    at: Date.parse(c.savedAt) || Date.now(),
+    source: 'click',
+    ...extra,
+  };
+}
+
 /** Setting: log words harder than N`x` (0 = off). Default 3: logs N2, N1 and rare words. */
 export const LOG_ABOVE_KEY = 'notebookLogAbove';
 export const DEFAULT_LOG_ABOVE = 3;
@@ -45,6 +70,11 @@ export const DEFAULT_LOG_ABOVE = 3;
 export const LEARNED_KEY = 'notebookLearned';
 /** When each word was marked learned (ms), for "learned this week". */
 export const LEARNED_AT_KEY = 'notebookLearnedAt';
+/** Your own notes by dictionary form: they stay when a word's sightings are deleted. */
+export const NOTES_KEY = 'notebookNotes';
+export const NOTE_MAX = 10_000;
+/** Words you chose to ignore (dictionary forms): not logged, not underlined, hidden with the learned ones. */
+export const IGNORED_KEY = 'notebookIgnored';
 /** Safety valve: a dense episode can't flood the notebook. */
 export const MAX_PER_EPISODE = 80;
 /** Screenshot width, px (JPEG, ~40 KB). */
@@ -133,6 +163,24 @@ export async function addEntries(entries: Omit<NotebookEntry, 'shot'>[], shot: B
   });
 }
 
+/** Attaches a line's sound to the entries logged for that line at that time; false when there are none to take it. */
+export async function addClip(episode: string, line: string, time: number, clip: Blob): Promise<boolean> {
+  const db = await openNotebook();
+  const tx = db.transaction(['entries', 'shots'], 'readwrite');
+  const rows = ((await req(tx.objectStore('entries').index('episode').getAll(episode))) as NotebookEntry[]).filter(
+    (e) => e.line === line && Math.abs(e.time - time) < 0.01 && e.clip === undefined,
+  );
+  if (rows.length) {
+    const id = (await req(tx.objectStore('shots').add(clip))) as number;
+    for (const e of rows) tx.objectStore('entries').put({ ...e, clip: id });
+  }
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  return rows.length > 0;
+}
+
 export async function getShot(id: number): Promise<Blob | undefined> {
   const db = await openNotebook();
   return req(db.transaction('shots').objectStore('shots').get(id) as IDBRequest<Blob | undefined>);
@@ -154,16 +202,17 @@ export function pickNew(candidates: string[], already: readonly string[], learne
   return out;
 }
 
-/** Deletes an entry, and its screenshot when no other entry uses it. */
+/** Deletes an entry, and its screenshot and clip when no other entry uses them. */
 export async function deleteEntry(id: number): Promise<void> {
   const db = await openNotebook();
   const tx = db.transaction(['entries', 'shots'], 'readwrite');
   const entries = tx.objectStore('entries');
   const entry = (await req(entries.get(id))) as NotebookEntry | undefined;
   entries.delete(id);
-  if (entry?.shot !== undefined) {
-    const others = ((await req(entries.getAll())) as NotebookEntry[]).filter((e) => e.shot === entry.shot && e.id !== id);
-    if (!others.length) tx.objectStore('shots').delete(entry.shot);
+  const rest = entry && ((await req(entries.getAll())) as NotebookEntry[]).filter((e) => e.id !== id);
+  for (const key of ['shot', 'clip'] as const) {
+    const used = entry?.[key];
+    if (used !== undefined && !rest!.some((e) => e[key] === used)) tx.objectStore('shots').delete(used);
   }
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();

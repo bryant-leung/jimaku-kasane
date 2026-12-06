@@ -1,17 +1,22 @@
 import { browser, type Browser } from 'wxt/browser';
 import { downloadSubs, fetchHttp, resolveSubs, type Franchise } from '@/lib/autosubs';
 import { MIN_CONFIDENCE } from '@/lib/sync';
+import { base64ToBytes, isWav, MAX_CLIP_BYTES } from '@/lib/clip';
 import { loadTokenizer, type Morph } from '@/lib/tokenizer';
 import { groupWords, type WordGroup } from '@/lib/words';
 import { GrammarMatcher, type GrammarMatch } from '@/lib/grammar';
 import { DEFAULT_PER_EPISODE, episodeCandidates, PER_EPISODE_KEY, planEpisode, wordOf, type PlanReply } from '@/lib/episode-plan';
 import {
+  addClip,
   addEntries,
+  allEntries,
+  cardEntry,
   countEntries,
   cropBox,
   type VideoRect,
   DEFAULT_LOG_ABOVE,
   episodeEntries,
+  IGNORED_KEY,
   LEARNED_KEY,
   LOG_ABOVE_KEY,
   pickNew,
@@ -63,6 +68,7 @@ import {
   compareKey,
   type CompareReport,
   type CompareState,
+  SENTENCE_AUDIO_KEY,
 } from '@/lib/subs';
 
 // storage.session: survives SW restarts and page reloads, cleared when the browser quits.
@@ -274,6 +280,7 @@ const HANDLED = new Set<string | undefined>([
   'prep-stop',
   'viewer-seeked',
   'replay-line',
+  'loop-line',
   'page-track',
   'save-line',
   'reveal',
@@ -281,6 +288,7 @@ const HANDLED = new Set<string | undefined>([
   'dict-segment',
   'dict-lookup',
   'notebook-line',
+  'line-clip',
   'notebook-count',
   'notebook-plan',
   'video-rect',
@@ -686,7 +694,7 @@ async function episodeLines(tabId: number, line: string, g: WordGroup): Promise<
 // --- Study notebook: hard words logged with their line and a screenshot (lib/notebook.ts) ---
 
 /** Each subtitle file's plan: its most useful hard words (lib/episode-plan.ts), by settings. */
-const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number; words: PlanReply['words'] } | null>>();
+const plans = new Map<string, Promise<{ chosen: Set<string>; candidates: number; words: PlanReply['words']; total: number; candidateWords: string[] } | null>>();
 async function planFor(state: SubsState, logAbove: number) {
   const size = ((await browser.storage.local.get(PER_EPISODE_KEY))[PER_EPISODE_KEY] as number | undefined) ?? DEFAULT_PER_EPISODE;
   const key = `${state.fileKey}|${logAbove}|${size}`;
@@ -696,11 +704,12 @@ async function planFor(state: SubsState, logAbove: number) {
       (async () => {
         const morph = await loadMorph();
         if (!morph) return null;
-        const real = await episodeCandidates(dictionary, morph, state.cues.filter((c) => !c.partial).map((c) => c.text), logAbove);
+        const seen = new Set<string>();
+        const real = await episodeCandidates(dictionary, morph, state.cues.filter((c) => !c.partial).map((c) => c.text), logAbove, seen);
         const chosen = planEpisode(real, size);
         const byWord = new Map(real.map((c) => [c.word, c]));
         const words = [...chosen].map((w) => byWord.get(w)!).map(({ word, reading, meaning, level }) => ({ word, reading, meaning, level }));
-        return { chosen, candidates: real.length, words };
+        return { chosen, candidates: real.length, words, total: seen.size, candidateWords: real.map((c) => c.word) };
       })(),
     );
     if (plans.size > 20) plans.delete(plans.keys().next().value!);
@@ -742,7 +751,8 @@ function noteWords(
     }
     const points = patterns.map((p) => ({ p, word: p.point.pattern }));
     const already = (await episodeEntries(state.fileKey)).map((x) => x.word);
-    const learned = ((await browser.storage.local.get(LEARNED_KEY))[LEARNED_KEY] as string[] | undefined) ?? [];
+    const skip = await browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]);
+    const learned = [...((skip[LEARNED_KEY] as string[] | undefined) ?? []), ...((skip[IGNORED_KEY] as string[] | undefined) ?? [])];
     const pick = new Set(pickNew([...found.map((f) => f.word), ...points.map((p) => p.word)], already, learned));
     const chosen = found.filter((f) => pick.delete(f.word));
     const chosenPoints = points.filter((p) => pick.delete(p.word));
@@ -830,6 +840,18 @@ const liveDrafts = async () => ((await browser.storage.local.get(LIVE_DRAFTS_KEY
 
 /** Saves arrive concurrently (S pressed quickly): one write at a time. */
 let saveQueue: Promise<void> = Promise.resolve();
+
+/** Moves old "saved for review" items (and any a backup restore brings back) into the notebook, then empties the list. */
+function migrateSavedCards(): void {
+  saveQueue = saveQueue.then(async () => {
+    const list = ((await browser.storage.local.get(SAVED_CARDS_KEY))[SAVED_CARDS_KEY] as SavedCard[] | undefined) ?? [];
+    if (!list.length) return;
+    const have = new Set((await allEntries()).map((e) => `${e.episode}|${e.word}|${e.time}`));
+    const fresh = list.map((c) => cardEntry(c)).filter((e) => !have.has(`${e.episode}|${e.word}|${e.time}`));
+    if (fresh.length) await addEntries(fresh, null);
+    await browser.storage.local.set({ [SAVED_CARDS_KEY]: [] });
+  }).catch(() => {}); // kept in storage; tried again next start
+}
 
 // --- Compare mode: Whisper runs alongside a real subtitle file and is scored against it ---
 const compareOf = async (tabId: number) =>
@@ -1233,6 +1255,17 @@ async function handle(
       }));
       return m && { ...m, entries: m.entries.slice(0, 4), ...(episode.length ? { episode } : {}), ...(grammar.length ? { grammar } : {}) };
     }
+    case 'line-clip': {
+      if (senderTab === undefined || (await prepOf(senderTab))) return null;
+      if ((await browser.storage.local.get(SENTENCE_AUDIO_KEY))[SENTENCE_AUDIO_KEY] !== true) return null;
+      if (msg.wav.length > Math.ceil(MAX_CLIP_BYTES / 3) * 4) return null;
+      const bytes = base64ToBytes(msg.wav);
+      const state = (await session.get(tabKey(senderTab)))[tabKey(senderTab)] as SubsState | undefined;
+      if (!state || !isWav(bytes)) return null;
+      await notebookQueue; // the line's words are logged first
+      await addClip(state.fileKey, msg.text, msg.time, new Blob([bytes], { type: 'audio/wav' }));
+      return null;
+    }
     case 'notebook-line': {
       // Not from the minimized helper copy: don't even split its lines.
       if (senderTab === undefined || (await prepOf(senderTab))) return null;
@@ -1282,7 +1315,11 @@ async function handle(
       if (!state || state.live) return null;
       const logAbove = ((await browser.storage.local.get(LOG_ABOVE_KEY))[LOG_ABOVE_KEY] as number | undefined) ?? DEFAULT_LOG_ABOVE;
       const plan = logAbove ? await planFor(state, logAbove).catch(() => null) : null;
-      return plan && ({ candidates: plan.candidates, chosen: plan.chosen.size, words: plan.words } satisfies PlanReply);
+      if (!plan) return null;
+      const skip = await browser.storage.local.get([LEARNED_KEY, IGNORED_KEY]);
+      const done = new Set([...((skip[LEARNED_KEY] as string[] | undefined) ?? []), ...((skip[IGNORED_KEY] as string[] | undefined) ?? [])]);
+      const unknown = plan.candidateWords.filter((w) => !done.has(w)).length;
+      return { candidates: plan.candidates, chosen: plan.chosen.size, words: plan.words, total: plan.total, unknown } satisfies PlanReply;
     }
     case 'notebook-count':
       return countEntries().catch(() => 0);
@@ -1304,9 +1341,13 @@ async function handle(
       const title = (s[titleKey(senderTab)] as string | undefined)?.trim();
       const source = title || (s[tabKey(senderTab)] as SubsState | undefined)?.fileName || 'unknown';
       const card: SavedCard = { ...msg.card, id: crypto.randomUUID(), source, savedAt: new Date().toISOString() };
+      const state = (s[tabKey(senderTab)] as SubsState | undefined);
+      const url = sender.tab?.url;
+      const entry = cardEntry(card, { ...(state ? { episode: state.fileKey, fileName: state.fileName } : {}), ...(url && isWebUrl(url) ? { url } : {}) });
+      // Clicking a word already logs it; don't add it twice.
       saveQueue = saveQueue.then(async () => {
-        const list = ((await browser.storage.local.get(SAVED_CARDS_KEY))[SAVED_CARDS_KEY] as SavedCard[] | undefined) ?? [];
-        await browser.storage.local.set({ [SAVED_CARDS_KEY]: [...list, card] });
+        if (card.word && (await episodeEntries(entry.episode)).some((e) => e.word === entry.word)) return;
+        await addEntries([entry], null);
       });
       await saveQueue;
       return { ok: true, count: 1 };
@@ -1319,6 +1360,12 @@ async function handle(
     case 'replay-line': {
       if (senderTab !== undefined) {
         await browser.tabs.sendMessage(senderTab, { type: 'replay-line' } satisfies AutoSyncMessage).catch(() => {});
+      }
+      return null;
+    }
+    case 'loop-line': {
+      if (senderTab !== undefined) {
+        await browser.tabs.sendMessage(senderTab, { type: 'loop-line' } satisfies AutoSyncMessage).catch(() => {});
       }
       return null;
     }
@@ -1429,6 +1476,10 @@ async function enableOnLoad(changes: Record<string, { oldValue?: unknown; newVal
 }
 
 export default defineBackground(() => {
+  migrateSavedCards();
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (changes[SAVED_CARDS_KEY]?.newValue as unknown[] | undefined)?.length) migrateSavedCards();
+  });
   // Badge follows the tab's state.
   browser.storage.onChanged.addListener((changes, area) => {
     const tabs = new Set<number>();

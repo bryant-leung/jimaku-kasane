@@ -5,10 +5,17 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 ## Unreleased
 
 ### Changed
+- **Saved lines and words are in the notebook.** S and "Save word" now add to the notebook (export them with its Anki export); the popup's "Saved for review" row is gone. Items you saved before are moved over, and an old backup's saved items too.
 - Redesigned popup: a "Now watching" card (episode, source, file, and why there are no subtitles with the next step) on top, then Study and Timing; manual file loading, shortcuts, history and settings (Source / Appearance / Vocabulary) are collapsed. Timing appears once subtitles are loaded.
 - "Off on <site>" is now "Enabled on <site>" (ticked = on); your switched-off sites are kept.
 
 ### Added
+- **Keep each logged line's sound in the notebook** (popup → Settings → Vocabulary, off by default): the line's audio is saved with its words, plays from a **Play line** button on the notebook card, goes on the Anki card and is in Back up / Restore. Only lines you hear while it is on; audio is stored on your computer (about 32 KB per second) (#79).
+- **Review** on the notebook page: a daily queue with a spaced schedule (1 day, then about 2, 4, 8; *Again* returns in 10 minutes), a cap on new words a day (default 10), and a different sighting each time. It is kept in the backup (#77).
+- **Also make cloze cards** on the notebook's Anki export: each word gets a second card with the word blanked in its line, in its own note type (#76).
+- Your own note per word on the notebook page: saved as you type, shown in list view, found by search, in the Anki export (under the meaning) and in Back up / Restore (#75).
+- The popup says how much of an episode's vocabulary you likely know and how many words are worth learning. In the notebook each word can be Known (Learned), Learning or **Ignore**d; an ignored word is no longer logged or underlined (#78).
+- **I know this** on the dictionary card: the word loses its underline, stops being logged, and is kept with your learned words. The notebook page can export and import them as a text file, one word per line (#74).
 - The popup follows the system's light or dark theme.
 - "New words this episode": the planned words with reading, meaning and level.
 - Notebook **Back up** and **Restore**: one file with the notebook, screenshots, learned words, saved lines, history, offsets and settings (never the Jimaku key). Restoring merges without deleting or overwriting, and a bad file changes nothing (#73).
@@ -16,9 +23,11 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - The word card lists the N2/N1 grammar points found in the clicked line.
 - A Speak button on the word card, using a Japanese voice installed on your computer (never an online one).
 - Keyboard word selection: `W`, then `←` / `→`, `Enter` for the card, `Esc` to leave.
+- `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
 
 ### Fixed
 - The notebook level filter has N4, N5 and Unlisted (those words no longer show up under Names), and filters that match nothing say so instead of leaving a blank page.
+- Hotkeys such as `R` and `S` are no longer taken while typing in a field inside a web component.
 - The popup no longer shows a site switch with an empty name on pages such as chrome://.
 - Subtitles no longer switch off everywhere after one failed lookup and stay off. They count as off only on a tab whose episode has no file on Jimaku (and no live transcription); other tabs and the next episode load by themselves. If you had switched subtitles off yourself, untick the box once more.
 

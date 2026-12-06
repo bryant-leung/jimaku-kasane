@@ -1,10 +1,11 @@
 // The study notebook: one card per word (every sighting merged), sortable, by show or all together.
 import { browser } from 'wxt/browser';
 import type { ExtRequest } from '@/lib/subs';
-import { allEntries, deleteEntry, filterEntries, getShot, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, showName, type NotebookEntry } from '@/lib/notebook';
+import { allEntries, deleteEntry, filterEntries, getShot, IGNORED_KEY, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, NOTE_MAX, NOTES_KEY, showName, type NotebookEntry } from '@/lib/notebook';
 import { fetchHttp } from '@/lib/autosubs';
 import { checkSize, makeBackup, parseBackup, restoreBackup, type Backup } from '@/lib/backup';
 import { Dictionary } from '@/lib/dict';
+import { DEFAULT_REVIEW_NEW, grade, reviewQueue, REVIEW_NEW_KEY, REVIEWS_KEY, sightingFor, type Grade, type ReviewState } from '@/lib/review';
 
 const NAME_LEVELS = new Set(['Name', 'Place', 'Organisation', 'Proper noun']);
 import { fetchGenres, GENRES_KEY } from '@/lib/genres';
@@ -27,6 +28,9 @@ const viewer = $<HTMLDialogElement>('#viewer');
 let entries: NotebookEntry[] = [];
 let learned: string[] = [];
 let learnedAt: Record<string, number> = {};
+/** Your notes by dictionary form. */
+let notes: Record<string, string> = {};
+let ignored: string[] = [];
 /** Selected cards (by card key) for the bulk actions. */
 const selected = new Set<string>();
 
@@ -43,6 +47,50 @@ async function setLearned(words: string[], on: boolean): Promise<void> {
   }
   await browser.storage.local.set({ [LEARNED_KEY]: learned, [LEARNED_AT_KEY]: learnedAt });
 }
+function saveNote(word: string, text: string): void {
+  if (text) notes[word] = text;
+  else delete notes[word];
+  browser.storage.local.set({ [NOTES_KEY]: notes }).catch((err) => (exportStatus.textContent = `Note not saved: ${String(err)}`));
+}
+
+function noteBox(word: string): HTMLLabelElement {
+  const label = el('label', 'note', 'Note');
+  const box = el('textarea');
+  box.rows = 2;
+  box.maxLength = NOTE_MAX;
+  box.value = notes[word] ?? '';
+  box.dataset.word = word;
+  box.setAttribute('aria-label', `Note for ${word}`);
+  box.addEventListener('input', () => saveNote(word, box.value));
+  label.append(box);
+  return label;
+}
+
+/** The note box you're typing in; none once you've gone to another tab. */
+const typingIn = () => (document.hasFocus() && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null);
+
+// Notes changed here (a word can be on two cards), in another notebook tab or by a restore.
+browser.storage.local.onChanged.addListener((changes) => {
+  if (!changes[NOTES_KEY]) return;
+  const next = { ...(changes[NOTES_KEY].newValue as Record<string, string> | undefined) };
+  const typing = typingIn();
+  // The box you're in is ahead of any change that arrives: it wins for its word.
+  if (typing) {
+    const word = typing.dataset.word!;
+    if (typing.value) next[word] = typing.value;
+    else delete next[word];
+  }
+  for (const box of list.querySelectorAll('textarea')) if (box !== typing) box.value = next[box.dataset.word!] ?? '';
+  for (const td of list.querySelectorAll<HTMLElement>('td.n')) td.textContent = next[td.dataset.word!] ?? '';
+  notes = next;
+});
+
+/** A redraw nobody asked for waits while a note is being typed (it would take the box away). */
+function refresh(): void {
+  if (typingIn()) setTimeout(refresh, 1000);
+  else render();
+}
+
 const shotUrls = new Map<number, Promise<string | null>>();
 /** Part of speech and topics looked up for words saved before entries kept them (by word). */
 const metaCache = new Map<string, { p: string[]; t: string[] }>();
@@ -61,7 +109,7 @@ async function lookUpMeta(cards: WordCard[], need: 'pos' | 'topics'): Promise<vo
     const e = (await dictionary.lookupAt(c.word, 0).catch(() => null))?.entries[0];
     metaCache.set(c.word, { p: e?.p ?? [], t: e?.t ?? [] });
   }
-  render();
+  refresh();
 }
 const posOf = (c: WordCard) => c.seen.find((e) => e.pos)?.pos ?? metaCache.get(c.word)?.p;
 const topicName = (code: string) => {
@@ -86,7 +134,7 @@ async function lookUpGenres(): Promise<void> {
       // Offline: shows without genres go under "Genre unknown".
     }
   }
-  render();
+  refresh();
 }
 const genresOf = (c: WordCard) => [...new Set(c.seen.flatMap((e) => (e.anilistId !== undefined ? (genres[e.anilistId] ?? []) : [])))];
 
@@ -117,9 +165,10 @@ function image(id: number, alt: string): HTMLImageElement {
 
 function card(c: WordCard): HTMLElement {
   const known = learned.includes(c.word);
+  const skipped = ignored.includes(c.word);
   const at = Math.min(picked.get(c.key) ?? 0, c.seen.length - 1);
   const e = c.seen[at]!;
-  const a = el('article', [known ? 'learned' : '', selected.has(c.key) ? 'selected' : ''].join(' ').trim());
+  const a = el('article', [known || skipped ? 'learned' : '', selected.has(c.key) ? 'selected' : ''].join(' ').trim());
   a.setAttribute('aria-label', c.word);
   if (e.shot !== undefined) {
     const b = el('button', 'shot');
@@ -173,6 +222,26 @@ function card(c: WordCard): HTMLElement {
     await setLearned([c.word], !known);
     render();
   });
+  if (e.clip !== undefined) {
+    const play = el('button', '', 'Play line');
+    play.addEventListener('click', async () => {
+      const blob = await getShot(e.clip!);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
+      await audio.play().catch(() => URL.revokeObjectURL(url));
+    });
+    actions.append(play);
+  }
+  // Triage: Known (Learned), Learning (neither) or Ignore: an ignored word is not logged again.
+  const ignore = el('button', '', skipped ? 'Not ignored' : 'Ignore');
+  ignore.setAttribute('aria-pressed', String(skipped));
+  ignore.addEventListener('click', async () => {
+    ignored = skipped ? ignored.filter((x) => x !== c.word) : [...ignored, c.word];
+    await browser.storage.local.set({ [IGNORED_KEY]: ignored });
+    render();
+  });
   // Deleting removes every sighting on the card: two clicks when there's more than one.
   const del = el('button', '', 'Delete');
   del.addEventListener('click', async () => {
@@ -182,7 +251,7 @@ function card(c: WordCard): HTMLElement {
     entries = entries.filter((x) => !gone.has(x.id));
     render();
   });
-  actions.append(learn, del, picker(c));
+  actions.append(learn, ignore, del, picker(c));
   if (e.url && isWebUrl(e.url)) {
     // Opens the episode and jumps to just before the line.
     const jump = el('button', '', 'Jump to scene');
@@ -191,18 +260,18 @@ function card(c: WordCard): HTMLElement {
     });
     actions.append(jump);
   }
-  body.append(actions);
+  body.append(noteBox(c.word), actions);
   a.append(body);
   return a;
 }
 
 /** Entries passing the filters (search is applied to whole cards). */
 const filtered = () =>
-  filterEntries(entries, { query: '', kind: kind.value, level: level.value, show: show.value, hideLearned: hideLearned.checked }, learned);
+  filterEntries(entries, { query: '', kind: kind.value, level: level.value, show: show.value, hideLearned: hideLearned.checked }, [...learned, ...ignored]);
 
 /** The cards on screen, in order: what the export takes. */
 function visibleCards(): WordCard[] {
-  return sortCards(mergeCards(filtered()), sort.value as SortBy).filter((c) => matchesQuery(c, query.value));
+  return sortCards(mergeCards(filtered()), sort.value as SortBy).filter((c) => matchesQuery(c, query.value, notes[c.word]));
 }
 
 function render(): void {
@@ -234,7 +303,7 @@ function render(): void {
   if (group.value === 'topic') void lookUpMeta(shown, 'topics');
   if (group.value === 'genre') void lookUpGenres();
   const groups = groupCards(filtered(), group.value as GroupBy, by, posOf, { topicsOf, genresOf })
-    .map(([name, cards]): [string, WordCard[]] => [name, cards.filter((c) => keep.has(c.key) && matchesQuery(c, query.value))])
+    .map(([name, cards]): [string, WordCard[]] => [name, cards.filter((c) => keep.has(c.key) && matchesQuery(c, query.value, notes[c.word]))])
     .filter(([, cards]) => cards.length);
   if (group.value === 'none') return void list.replaceChildren(draw(groups[0]?.[1] ?? []));
   list.replaceChildren(
@@ -269,11 +338,17 @@ function picker(c: WordCard): HTMLElement {
   return label;
 }
 
+function noteCell(word: string): HTMLTableCellElement {
+  const td = el('td', 'n', notes[word] ?? '');
+  td.dataset.word = word;
+  return td;
+}
+
 /** Compact view: one row per word. */
 function table(cards: WordCard[]): HTMLElement {
   const t = el('table');
   const head = el('tr');
-  for (const h of ['', 'Word', 'Reading', 'Level', 'Meaning', 'Seen', 'Last']) head.append(el('th', '', h));
+  for (const h of ['', 'Word', 'Reading', 'Level', 'Meaning', 'Seen', 'Last', 'Note']) head.append(el('th', '', h));
   t.append(head);
   for (const c of cards) {
     const e = c.seen[0]!;
@@ -289,6 +364,7 @@ function table(cards: WordCard[]): HTMLElement {
       el('td', '', c.meaning ?? ''),
       el('td', '', c.episodes > 1 ? `${c.episodes} episodes` : '1 episode'),
       el('td', '', `${e.title ?? e.fileName} · ${clock(e.time)}`),
+      noteCell(c.word),
     );
     t.append(tr);
   }
@@ -309,6 +385,7 @@ function download(blob: Blob, name: string, ext: string): void {
 // Export as an Anki deck: one note per word (its newest sighting with a screenshot).
 const exportBtn = $<HTMLButtonElement>('#export-apkg');
 const exportStatus = $<HTMLSpanElement>('#export-status');
+const clozeBox = $<HTMLInputElement>('#export-cloze');
 async function exportCards(cards: WordCard[]): Promise<void> {
   const chosen = cards.map((c) => c.seen.find((s) => s.shot !== undefined) ?? c.seen[0]!);
   if (!chosen.length) return void (exportStatus.textContent = 'Nothing to export.');
@@ -321,9 +398,9 @@ async function exportCards(cards: WordCard[]): Promise<void> {
     const bytes = await buildApkg(SQL, chosen, async (id) => {
       const b = await getShot(id);
       return b ? new Uint8Array(await b.arrayBuffer()) : undefined;
-    });
+    }, Date.now(), notes, clozeBox.checked);
     download(new Blob([bytes], { type: 'application/octet-stream' }), 'notebook', 'apkg');
-    exportStatus.textContent = `Exported ${chosen.length} card${chosen.length === 1 ? '' : 's'}. Open the file to import it into Anki.`;
+    exportStatus.textContent = `Exported ${chosen.length} card${chosen.length === 1 ? '' : 's'}${clozeBox.checked ? ', each with a cloze card' : ''}. Open the file to import it into Anki.`;
   } catch (err) {
     exportStatus.textContent = `Export failed: ${String(err)}`;
   } finally {
@@ -409,13 +486,109 @@ restoreInput.addEventListener('change', async () => {
   }, 'Restore failed partway; restoring the same file again is safe');
 });
 
+// --- Daily review (lib/review.ts) ---
+let reviews: Record<string, ReviewState> = {};
+let reviewNew = DEFAULT_REVIEW_NEW;
+const reviewDialog = $<HTMLDialogElement>('#review');
+const reviewBody = $<HTMLDivElement>('#review-body');
+const reviewNewInput = $<HTMLInputElement>('#review-new');
+const startReview = $<HTMLButtonElement>('#start-review');
+const dueNow = () => reviewQueue(mergeCards(entries), reviews, new Set([...learned, ...ignored]), Date.now(), reviewNew);
+
+function refreshReview(): void {
+  const n = dueNow().length;
+  startReview.textContent = n ? `Review (${n} due)` : 'Review';
+  startReview.disabled = n === 0;
+}
+reviewNewInput.addEventListener('change', async () => {
+  reviewNew = Math.max(0, Math.min(100, Math.floor(Number(reviewNewInput.value) || 0)));
+  reviewNewInput.value = String(reviewNew);
+  await browser.storage.local.set({ [REVIEW_NEW_KEY]: reviewNew });
+  refreshReview();
+});
+
+function reviewStep(queue: ReturnType<typeof dueNow>, done: number): void {
+  reviewBody.replaceChildren();
+  const c = queue[0];
+  if (!c) {
+    reviewBody.append(el('p', '', `Done: ${done} review${done === 1 ? '' : 's'}.`));
+    const close = el('button', '', 'Close');
+    close.addEventListener('click', () => reviewDialog.close());
+    reviewBody.append(close);
+    return;
+  }
+  const e = sightingFor(c, reviews[c.word]?.reps ?? 0);
+  reviewBody.append(el('p', 'rv-count', `${queue.length} left`));
+  if (e.shot !== undefined) reviewBody.append(image(e.shot, ''));
+  const line = el('div', 'rv-line');
+  line.append(e.line.slice(0, e.start), el('mark', '', e.line.slice(e.start, e.start + e.length)), e.line.slice(e.start + e.length));
+  reviewBody.append(line);
+  const answer = el('div', 'rv-answer');
+  answer.hidden = true;
+  answer.append(el('strong', '', c.word), ` ${c.reading ?? ''} · ${c.level} · ${c.meaning ?? ''}`);
+  const show = el('button', '', 'Show answer');
+  const buttons = el('div', 'rv-buttons');
+  buttons.hidden = true;
+  for (const [g, label] of [['again', 'Again'], ['good', 'Good'], ['easy', 'Easy']] as [Grade, string][]) {
+    const b = el('button', '', label);
+    b.addEventListener('click', async () => {
+      reviews = { ...reviews, [c.word]: grade(reviews[c.word], g, Date.now()) };
+      await browser.storage.local.set({ [REVIEWS_KEY]: reviews });
+      // Again: once more at the end of this session; the schedule says 10 minutes.
+      reviewStep(g === 'again' ? [...queue.slice(1), c] : queue.slice(1), done + 1);
+    });
+    buttons.append(b);
+  }
+  show.addEventListener('click', () => {
+    show.hidden = true;
+    answer.hidden = false;
+    buttons.hidden = false;
+    buttons.querySelector('button')?.focus();
+  });
+  reviewBody.append(show, answer, buttons);
+}
+startReview.addEventListener('click', () => {
+  reviewStep(dueNow(), 0);
+  reviewDialog.showModal();
+});
+reviewDialog.addEventListener('close', refreshReview);
+
+// --- Known words: a plain text file, one dictionary form per line ---
+const KNOWN_MAX_BYTES = 2 * 1024 * 1024;
+const KNOWN_MAX_WORDS = 50_000;
+const KNOWN_MAX_LEN = 40;
+$<HTMLButtonElement>('#export-known').addEventListener('click', () => {
+  if (!learned.length) return void (exportStatus.textContent = 'No known words to export yet.');
+  download(new Blob([learned.join('\n') + '\n'], { type: 'text/plain' }), 'known-words', 'txt');
+  exportStatus.textContent = `Exported ${learned.length} known word${learned.length === 1 ? '' : 's'}.`;
+});
+const importKnown = $<HTMLInputElement>('#import-known');
+importKnown.addEventListener('change', async () => {
+  const file = importKnown.files?.[0];
+  importKnown.value = '';
+  if (!file) return;
+  if (file.size > KNOWN_MAX_BYTES) return void (exportStatus.textContent = 'Not imported: the file is over 2 MB.');
+  const words = [...new Set((await file.text()).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && l.length <= KNOWN_MAX_LEN))];
+  if (words.length > KNOWN_MAX_WORDS) return void (exportStatus.textContent = `Not imported: over ${KNOWN_MAX_WORDS} words.`);
+  const fresh = words.filter((w) => !learned.includes(w));
+  await setLearned(fresh, true);
+  render();
+  exportStatus.textContent = `Imported ${fresh.length} new known word${fresh.length === 1 ? '' : 's'} (${words.length - fresh.length} already known).`;
+});
+
 async function load(): Promise<void> {
-  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY]);
+  const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY, IGNORED_KEY, NOTES_KEY, REVIEWS_KEY, REVIEW_NEW_KEY]);
+  reviews = (stored[REVIEWS_KEY] as Record<string, ReviewState> | undefined) ?? {};
+  reviewNew = typeof stored[REVIEW_NEW_KEY] === 'number' ? (stored[REVIEW_NEW_KEY] as number) : DEFAULT_REVIEW_NEW;
+  reviewNewInput.value = String(reviewNew);
+  ignored = (stored[IGNORED_KEY] as string[] | undefined) ?? [];
   learned = (stored[LEARNED_KEY] as string[] | undefined) ?? [];
   learnedAt = (stored[LEARNED_AT_KEY] as Record<string, number> | undefined) ?? {};
+  notes = (stored[NOTES_KEY] as Record<string, string> | undefined) ?? {};
   entries = await allEntries();
   render();
+  refreshReview();
 }
 void load();
 // New words arrive while an episode plays in another tab.
-setInterval(() => void allEntries().then((e) => e.length !== entries.length && ((entries = e), render())), 3000);
+setInterval(() => void allEntries().then((e) => e.length !== entries.length && ((entries = e), refresh())), 3000);

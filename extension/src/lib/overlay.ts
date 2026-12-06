@@ -1,4 +1,4 @@
-import { activeCues, type Cue } from './cue';
+import { activeCues, currentCue, REPLAY_LEAD_S, type Cue } from './cue';
 import { DEFAULT_SUB_STYLE, type SubStyle } from './subs';
 import { furigana, isMarked, levelLabel, type Token, type WordMatch } from './dict';
 import { japaneseVoice } from './speech';
@@ -11,6 +11,10 @@ export interface WordTools {
   markAbove: number;
   /** "Save" in the card: the word, its reading and meaning, and the line it's in. */
   saveWord?(word: { word: string; reading?: string; meaning?: string; line: string }): void;
+  /** Words you know, as the notebook logs them: not underlined. */
+  known: ReadonlySet<string>;
+  /** "I know this" in the card. */
+  markKnown?(word: string): void;
 }
 
 /** Shown before subtitles load: nothing, so pages without Japanese subs look untouched. */
@@ -18,7 +22,9 @@ export const READY_TEXT = '';
 const BADGE_MS = 1500;
 /** Whisper lines below this confidence are styled as unsure. */
 const UNSURE_BELOW = 0.5;
-const MEDIA_EVENTS = ['timeupdate', 'seeked', 'seeking', 'play', 'pause', 'ratechange', 'loadedmetadata'] as const;
+const MEDIA_EVENTS = ['timeupdate', 'seeked', 'seeking', 'play', 'pause', 'ratechange', 'loadedmetadata', 'ended', 'emptied'] as const;
+/** A loop ends when the video is further than this before or after its line: you seeked away. */
+const LOOP_SLACK_S = 2;
 
 const CSS = `
 /* Small, in the strip under the burned-in English subs (which sit just above the bottom edge). */
@@ -111,6 +117,8 @@ export class Overlay {
   private revealedByStudy = false;
   /** The line study mode paused after: kept on screen until you play or seek. */
   private held: Cue | null = null;
+  /** The line being looped (L). */
+  private looped: Cue | null = null;
   /** Video time at the previous render, to notice a line ending during playback. */
   private prevTime: number | null = null;
   private readonly resize = new ResizeObserver(() => this.position());
@@ -151,6 +159,7 @@ export class Overlay {
 
   attach(video: HTMLVideoElement | null): void {
     if (video === this.video) return;
+    this.stopLoop();
     this.detachVideo();
     this.video = video;
     if (!video) {
@@ -172,6 +181,9 @@ export class Overlay {
   setCues(cues: Cue[] | null, maxLines?: number): void {
     this.cues = cues;
     this.maxLines = maxLines;
+    const l = this.looped;
+    // A track still filling up re-sends its lines: only losing the looped one counts as a change.
+    if (l && (maxLines || !cues?.some((c) => c.start === l.start && c.end === l.end && c.text === l.text))) this.stopLoop();
     this.render();
   }
 
@@ -214,9 +226,56 @@ export class Overlay {
   }
 
   setOffset(seconds: number, badgeText?: string): void {
+    const moved = seconds !== this.offset;
     this.offset = seconds;
+    if (moved && this.looped && this.video) {
+      if (this.looped.end + seconds <= 0) this.stopLoop();
+      // A big offset change moves the line away from the video's time: follow it, don't count it as a seek.
+      else if (this.outsideLoop(this.video.currentTime)) this.rewindLoop();
+    }
     this.render();
     if (badgeText) this.flash(badgeText);
+  }
+
+  /** Repeats the line on screen (or the last one) until called again. Not for live lines. */
+  toggleLoop(): void {
+    if (this.looped) return this.stopLoop();
+    const v = this.video;
+    if (!v || !this.cues || this.maxLines) return;
+    const line = this.held ?? currentCue(this.cues, v.currentTime, this.offset);
+    // A line over before the video starts would rewind to 0 on every frame.
+    if (!line || line.end + this.offset <= 0) return;
+    this.looped = line;
+    this.held = null;
+    this.rewindLoop();
+    if (v.paused) void v.play().catch(() => {});
+    this.flash('Looping line');
+  }
+
+  stopLoop(): void {
+    if (!this.looped) return;
+    this.looped = null;
+    this.flash('Loop off');
+  }
+
+  private rewindLoop(): void {
+    this.video!.currentTime = Math.max(0, this.looped!.start + this.offset - REPLAY_LEAD_S);
+  }
+
+  private outsideLoop(t: number): boolean {
+    const { start, end } = this.looped!;
+    return t < start + this.offset - LOOP_SLACK_S || t > end + this.offset + LOOP_SLACK_S;
+  }
+
+  private checkLoop(): void {
+    const v = this.video!;
+    if (!this.looped) return;
+    if (this.outsideLoop(v.currentTime)) return this.stopLoop();
+    // `ended`: the line runs to (or past) the end of the video.
+    if (!v.ended && (v.paused || v.currentTime < this.looped.end + this.offset)) return;
+    const ended = v.ended;
+    this.rewindLoop();
+    if (ended) void v.play().catch(() => {});
   }
 
   /** A short note in the corner of the video ("Offset +0.5s", "Saved: …"). */
@@ -230,6 +289,7 @@ export class Overlay {
   }
 
   private readonly onMedia = (e: Event) => {
+    if (e.type === 'emptied') this.stopLoop(); // same element, another video
     if (e.type === 'seeking') this.held = null;
     if (e.type === 'play') {
       // Still paused: a late event from a play we've since paused (W or a word click right after resuming).
@@ -353,7 +413,7 @@ export class Overlay {
     const t = v.currentTime;
     const prev = this.prevTime;
     this.prevTime = t;
-    if (!this.studyMode || !this.cues || this.maxLines || v.paused || prev === null) return;
+    if (!this.studyMode || this.looped || !this.cues || this.maxLines || v.paused || prev === null) return;
     if (t <= prev || t - prev > 0.5) return; // seeked or stalled: not "reached the end"
     const ended = this.cues.find((c) => !c.partial && c.end + this.offset > prev && c.end + this.offset <= t);
     if (!ended) return;
@@ -366,6 +426,7 @@ export class Overlay {
 
   private render(): void {
     if (!this.subsEl || !this.video) return;
+    this.checkLoop();
     this.checkLineEnd();
     const active = this.cues ? activeCues(this.cues, this.video.currentTime - this.offset) : [];
     if (this.held && !active.includes(this.held)) active.unshift(this.held); // study mode: keep the line to read
@@ -413,7 +474,7 @@ export class Overlay {
     for (const t of tokens) {
       if (t.start > at) parts.push(document.createTextNode(text.slice(at, t.start)));
       const span = document.createElement('span');
-      const marked = isMarked(t, text, words.markAbove);
+      const marked = isMarked(t, text, words.markAbove) && !(t.word && words.known.has(t.word));
       span.className = marked ? 'w mark' : 'w';
       const surface = text.slice(t.start, t.start + t.length);
       const mode = this.style.furigana;
@@ -587,6 +648,20 @@ export class Overlay {
           save.disabled = true;
         });
         card.append(save);
+      }
+      if (this.words.markKnown && !match.name) {
+        const word = (first.u ? first.r[0] : first.k[0]) ?? first.r[0] ?? match.term;
+        const known = el('button', 'save known', this.words.known.has(word) ? 'Known' : 'I know this');
+        known.disabled = this.words.known.has(word);
+        const words = this.words;
+        known.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.selection) card.focus();
+          words.markKnown!(word);
+          known.textContent = 'Known';
+          known.disabled = true;
+        });
+        card.append(known);
       }
       const others = match.entries.slice(1, 3);
       if (others.length) {

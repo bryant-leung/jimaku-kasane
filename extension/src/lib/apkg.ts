@@ -2,6 +2,7 @@
  * The notebook as an Anki deck (.apkg) with each entry's screenshot on its card. The collection
  * layout (schema 11) mirrors what genanki writes, which every current Anki imports.
  * Front: the word or grammar pattern and its line. Back: reading, meaning, level, screenshot, source.
+ * Optionally each entry also gets a cloze card (Anki's Cloze type): its line with the word blanked.
  */
 import type { SqlJsStatic } from 'sql.js';
 import type { NotebookEntry } from './notebook';
@@ -9,7 +10,9 @@ import { zip } from './zip';
 
 export const DECK_NAME = 'JimakuKasane notebook';
 const MODEL_ID = 1731500000001;
+const CLOZE_MODEL_ID = 1731500000003;
 const DECK_ID = 1731500000002;
+const CLOZE_FIELDS = ['Text', 'Extra'] as const;
 const FIELDS = ['Word', 'Reading', 'Meaning', 'Level', 'Sentence', 'Picture', 'Source'] as const;
 
 const CSS = `.card { font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 22px; text-align: center; }
@@ -18,9 +21,11 @@ const CSS = `.card { font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; f
 .sentence b { color: #d98c00; }
 .reading { font-size: 26px; }
 .meaning { margin-top: 8px; }
+.note { margin-top: 8px; font-style: italic; }
 .level { font-size: 14px; opacity: 0.7; }
 .picture img { max-width: 100%; margin-top: 12px; border-radius: 8px; }
-.source { font-size: 13px; opacity: 0.6; margin-top: 8px; }`;
+.source { font-size: 13px; opacity: 0.6; margin-top: 8px; }
+.cloze { font-weight: 700; color: #1a73e8; }`;
 
 const FRONT = '<div class="word">{{Word}}</div><div class="sentence">{{Sentence}}</div>';
 const BACK =
@@ -48,7 +53,7 @@ CREATE INDEX ix_cards_sched on cards (did, queue, due);
 CREATE INDEX ix_revlog_cid on revlog (cid);
 CREATE INDEX ix_notes_csum on notes (csum);`;
 
-function collection(now: number) {
+function collection(now: number, cloze: boolean) {
   const sec = Math.floor(now / 1000);
   const today = { lrnToday: [0, 0], newToday: [0, 0], revToday: [0, 0], timeToday: [0, 0] };
   const deck = (id: number, name: string) => ({
@@ -67,6 +72,15 @@ function collection(now: number) {
         latexPre: '\\documentclass[12pt]{article}\n\\special{papersize=3in,5in}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n',
         latexPost: '\\end{document}', latexsvg: false, req: [[0, 'any', [0, 4]]],
       },
+      // A separate note type, so the main one never changes and re-imports keep updating its cards.
+      ...(cloze && {
+        [CLOZE_MODEL_ID]: {
+          css: CSS, did: DECK_ID, id: String(CLOZE_MODEL_ID), mod: sec, name: 'JimakuKasane cloze', sortf: 0, tags: [], type: 1, usn: -1, vers: [],
+          flds: CLOZE_FIELDS.map((name, ord) => ({ name, ord, font: 'Arial', media: [], rtl: false, size: 20, sticky: false })),
+          tmpls: [{ name: 'Cloze', ord: 0, qfmt: '{{cloze:Text}}', afmt: '{{cloze:Text}}<hr id=answer>{{Extra}}', bafmt: '', bqfmt: '', bfont: '', bsize: 0, did: null }],
+          latexPre: '', latexPost: '', latexsvg: false, req: [[0, 'any', [0]]],
+        },
+      }),
     },
     decks: { 1: deck(1, 'Default'), [DECK_ID]: deck(DECK_ID, DECK_NAME) },
     dconf: {
@@ -86,10 +100,13 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
  * Stable id per word, so importing the deck again updates its card instead of duplicating it, and
  * a word met in several episodes is one note (since 1.1.0; 1.0.0 keyed it by episode too).
  */
-async function guidFor(e: NotebookEntry): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`jimaku-kasane|${e.kind ?? 'word'}|${e.word}`)));
+async function guidFor(e: NotebookEntry, suffix = ''): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`jimaku-kasane|${e.kind ?? 'word'}|${e.word}${suffix}`)));
   return btoa(String.fromCharCode(...bytes.slice(0, 9)));
 }
+
+/** Cloze syntax inside the text would end or split the blank early: break it with a zero-width space. */
+const plain = (s: string) => esc(s).replace(/\{\{|\}\}/g, (m) => `${m[0]}\u200b${m[1]}`);
 
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -99,10 +116,12 @@ export async function buildApkg(
   entries: readonly NotebookEntry[],
   shot: (id: number) => Promise<Uint8Array | undefined>,
   now = Date.now(),
+  notes: Readonly<Record<string, string>> = {},
+  cloze = false,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const db = new SQL.Database();
   db.run(SCHEMA);
-  const c = collection(now);
+  const c = collection(now, cloze);
   const sec = Math.floor(now / 1000);
   db.run('INSERT INTO col VALUES (1, ?, ?, ?, 11, 0, 0, 0, ?, ?, ?, ?, ?)', [
     sec, now, now, JSON.stringify(c.conf), JSON.stringify(c.models), JSON.stringify(c.decks), JSON.stringify(c.dconf), '{}',
@@ -112,28 +131,46 @@ export async function buildApkg(
   const named = new Map<number, string>();
   let id = now;
   for (const [i, e] of entries.entries()) {
-    let picture = '';
-    if (e.shot !== undefined) {
-      if (!named.has(e.shot)) {
-        const bytes = await shot(e.shot);
+    // Screenshots and clips share one id space (the `shots` store), so each file is named by its id.
+    const file = async (id: number | undefined, ext: string) => {
+      if (id === undefined) return undefined;
+      if (!named.has(id)) {
+        const bytes = await shot(id);
         if (bytes) {
-          const name = `jimaku-kasane-${e.shot}.jpg`;
+          const name = `jimaku-kasane-${id}.${ext}`;
           media[String(files.length)] = name;
           files.push({ name: String(files.length), data: bytes });
-          named.set(e.shot, name);
+          named.set(id, name);
         }
       }
-      const name = named.get(e.shot);
-      if (name) picture = `<img src="${name}">`;
-    }
+      return named.get(id);
+    };
+    const pictureName = await file(e.shot, 'jpg');
+    const picture = pictureName ? `<img src="${pictureName}">` : '';
+    const clipName = await file(e.clip, 'wav');
+    const sound = clipName ? `[sound:${clipName}]` : '';
     const sentence = `${esc(e.line.slice(0, e.start))}<b>${esc(e.line.slice(e.start, e.start + e.length))}</b>${esc(e.line.slice(e.start + e.length))}`;
     const source = esc([e.title ?? e.fileName, clock(e.time)].join(' · '));
     const level = e.kind === 'grammar' ? `${e.level} grammar` : e.level;
-    const flds = [esc(e.word), esc(e.reading ?? ''), esc(e.meaning ?? ''), esc(level), sentence, picture, source].join('\x1f');
+    // Inside Meaning, not a field of its own: a changed note type would stop re-imports updating cards.
+    // Control characters go, as \x1f separates fields.
+    const mine = esc((notes[e.word] ?? '').replace(/[^\P{Cc}\n]/gu, '')).replace(/\n/g, '<br>');
+    const meaning = esc(e.meaning ?? '') + (mine && `<div class="note">${mine}</div>`);
+    const flds = [esc(e.word), esc(e.reading ?? ''), meaning, esc(level), sentence + sound, picture, source].join('\x1f');
     const tags = ` jimaku-kasane ${e.kind === 'grammar' ? 'grammar' : 'word'} ${e.level.replace(/\s+/g, '_')} `;
     const nid = id++;
     db.run('INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, "")', [nid, await guidFor(e), MODEL_ID, sec, tags, flds, e.word]);
     db.run('INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, "")', [id++, nid, DECK_ID, sec, i]);
+    if (cloze) {
+      const blank = plain(e.line.slice(e.start, e.start + e.length)).replace(/::/g, ':\u200b:');
+      const text = `${plain(e.line.slice(0, e.start))}{{c1::${blank}}}${plain(e.line.slice(e.start + e.length))}`;
+      const extra =
+        `<div class="reading">${esc(e.reading ?? '')}</div><div class="meaning">${meaning}</div><div class="level">${esc(level)}</div>` +
+        `<div class="picture">${picture}</div><div class="source">${source}</div>${sound}`;
+      const cnid = id++;
+      db.run('INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, "")', [cnid, await guidFor(e, '|cloze'), CLOZE_MODEL_ID, sec, `${tags}cloze `, [text, extra].join('\x1f'), e.word]);
+      db.run('INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, "")', [id++, cnid, DECK_ID, sec, i]);
+    }
   }
   const collectionBytes = db.export();
   db.close();

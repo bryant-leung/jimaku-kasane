@@ -4,7 +4,6 @@ import type { EpisodeInfo } from '@/lib/episode';
 import { browser } from 'wxt/browser';
 import { parseSubtitleFile } from '@/lib/parse';
 import { describeStats } from '@/lib/compare';
-import { SAVED_CARDS_KEY, toAnkiTsv, type SavedCard } from '@/lib/cards';
 import { HISTORY_KEY, sourceOf, type HistoryEntry } from '@/lib/history';
 import {
   DISABLED_SITES_KEY,
@@ -12,6 +11,7 @@ import {
   MARK_ABOVE_KEY,
   LIVE_DRAFTS_KEY,
   STUDY_MODE_KEY,
+  SENTENCE_AUDIO_KEY,
   LISTEN_MODE_KEY,
   SUB_STYLE_KEY,
   DEFAULT_SUB_STYLE,
@@ -279,41 +279,6 @@ $<HTMLButtonElement>('#copy-report').addEventListener('click', async () => {
   compareEl.textContent = rows.length ? `Copied ${rows.length} ${rows.length === 1 ? 'episode' : 'episodes'} as a Markdown table.` : 'Nothing compared yet.';
 });
 
-// --- Saved lines / words → Anki ---
-const savedCount = $<HTMLSpanElement>('#saved-count');
-const exportBtn = $<HTMLButtonElement>('#export-anki');
-const clearBtn = $<HTMLButtonElement>('#clear-saved');
-let saved: SavedCard[] = [];
-let clearArmed = false;
-function showSaved(list: SavedCard[] | undefined): void {
-  saved = list ?? [];
-  savedCount.textContent = `Saved for review: ${saved.length}`;
-  exportBtn.disabled = clearBtn.disabled = saved.length === 0;
-  clearArmed = false;
-  clearBtn.textContent = 'Clear';
-}
-void browser.storage.local.get(SAVED_CARDS_KEY).then((s) => showSaved(s[SAVED_CARDS_KEY] as SavedCard[] | undefined));
-browser.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes[SAVED_CARDS_KEY]) showSaved(changes[SAVED_CARDS_KEY].newValue as SavedCard[] | undefined);
-});
-exportBtn.addEventListener('click', () => {
-  const url = URL.createObjectURL(new Blob([toAnkiTsv(saved)], { type: 'text/tab-separated-values' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `jimaku-kasane-anki-${new Date().toISOString().slice(0, 10)}.txt`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-});
-clearBtn.addEventListener('click', () => {
-  // Two clicks, so a stray one doesn't lose everything (no browser dialogs in the popup).
-  if (!clearArmed) {
-    clearArmed = true;
-    clearBtn.textContent = `Really clear ${saved.length}?`;
-    return;
-  }
-  void browser.storage.local.set({ [SAVED_CARDS_KEY]: [] });
-});
-
 // --- History: recent episodes, where their subtitles came from, and the offset used ---
 const HISTORY_SOURCE = { jimaku: 'Jimaku', whisper: 'Whisper', file: 'your file', page: "the page's own subtitles" } as const;
 async function showHistory(): Promise<void> {
@@ -429,6 +394,9 @@ listenBox.addEventListener('change', () => void browser.storage.local.set({ [LIS
 const studyBox = $<HTMLInputElement>('#study-mode');
 void browser.storage.local.get(STUDY_MODE_KEY).then((s) => (studyBox.checked = s[STUDY_MODE_KEY] === true));
 studyBox.addEventListener('change', () => void browser.storage.local.set({ [STUDY_MODE_KEY]: studyBox.checked }));
+const audioBox = $<HTMLInputElement>('#sentence-audio');
+void browser.storage.local.get(SENTENCE_AUDIO_KEY).then((s) => (audioBox.checked = s[SENTENCE_AUDIO_KEY] === true));
+audioBox.addEventListener('change', () => void browser.storage.local.set({ [SENTENCE_AUDIO_KEY]: audioBox.checked }));
 const markSelect = $<HTMLSelectElement>('#mark-above');
 void browser.storage.local.get(MARK_ABOVE_KEY).then((s) => {
   markSelect.value = String(typeof s[MARK_ABOVE_KEY] === 'number' ? s[MARK_ABOVE_KEY] : DEFAULT_MARK_ABOVE);
@@ -577,7 +545,8 @@ const showPlan = () =>
     )
     .then((p) => {
       const note = !p ? '' : p.chosen < p.candidates ? `This episode: the ${p.chosen} most useful of ${p.candidates} hard words` : `This episode: all ${p.candidates} hard words`;
-      if (planNote.textContent !== note) planNote.textContent = note; // a live region: don't re-announce
+      const share = p && p.total ? ` · you likely know about ${Math.round((1 - p.unknown / p.total) * 100)}% of its ${p.total} words, ${p.unknown} worth learning` : '';
+      if (planNote.textContent !== note + share) planNote.textContent = note + share; // a live region: don't re-announce
       showWords(p?.words ?? []);
     })
     .catch(() => {});

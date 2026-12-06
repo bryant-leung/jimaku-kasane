@@ -4,13 +4,15 @@
  * written, and it only adds what you don't have (never deletes or overwrites).
  */
 import { SAVED_CARDS_KEY } from './cards';
+import { base64ToBytes, isWav, MAX_CLIP_BYTES as CLIP_MAX } from './clip';
 import { PER_EPISODE_KEY } from './episode-plan';
 import { HISTORY_KEY, HISTORY_MAX } from './history';
-import { isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, LOG_ABOVE_KEY, openNotebook, req, type NotebookEntry } from './notebook';
+import { IGNORED_KEY, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, LOG_ABOVE_KEY, NOTE_MAX, NOTES_KEY, openNotebook, req, type NotebookEntry } from './notebook';
 import {
   autoOffKey, COMPARE_REPORTS_KEY, DISABLED_SITES_KEY, ENABLED_KEY, filePickKey, LISTEN_MODE_KEY, LIVE_DRAFTS_KEY,
-  MARK_ABOVE_KEY, offsetKey, PREPARE_AHEAD_KEY, STUDY_MODE_KEY, SUB_STYLE_KEY, SYNC_BIAS_KEY, syncAtKey, syncedKey, syncedShowKey,
+  MARK_ABOVE_KEY, offsetKey, PREPARE_AHEAD_KEY, SENTENCE_AUDIO_KEY, STUDY_MODE_KEY, SUB_STYLE_KEY, SYNC_BIAS_KEY, syncAtKey, syncedKey, syncedShowKey,
 } from './subs';
+import { REVIEW_NEW_KEY, REVIEWS_KEY } from './review';
 import { BIAS_LOG_KEY, BIAS_LOG_MAX } from './sync-bias';
 
 const APP = 'jimaku-kasane';
@@ -20,7 +22,8 @@ const VERSION = 1;
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 const MAX_ITEMS = 50_000;
 const MAX_SHOT_BYTES = 2 * 1024 * 1024;
-const MAX_TEXT = 10_000;
+const MAX_CLIP_BYTES = CLIP_MAX;
+const MAX_TEXT = NOTE_MAX;
 
 type Check = (v: unknown) => boolean;
 type Obj = Record<string, unknown>;
@@ -41,7 +44,7 @@ const cut = (v: string) => (typeof v === 'string' ? v.slice(0, MAX_TEXT) : v);
 const usable = (url: unknown) => (webUrl(url) ? (url as string) : undefined);
 
 const ENTRY: Record<keyof Omit<NotebookEntry, 'id'>, Check> = {
-  word: str, reading: opt(str), meaning: opt(str), level: str, line: str, start: index, length: index, shot: opt(index),
+  word: str, reading: opt(str), meaning: opt(str), level: str, line: str, start: index, length: index, shot: opt(index), clip: opt(index),
   episode: str, title: opt(str), fileName: str, anilistId: opt(num), url: opt(webUrl), time: num, at: num,
   source: oneOf('auto', 'click'), kind: opt(oneOf('grammar')), pos: opt(list(str)), topics: opt(list(str)),
 };
@@ -72,7 +75,11 @@ type Dated = { key: string; at: string; title: string; url?: string };
  */
 const BACKUP_KEYS: Record<string, Rule> = {
   [LEARNED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
+  [IGNORED_KEY]: { ok: list(str), merge: (a: string[], b: string[]) => union(a, b, (x) => x) },
   [LEARNED_AT_KEY]: { ok: record(num), merge: fill() },
+  [REVIEWS_KEY]: { ok: record(shape({ due: num, interval: num, reps: index, first: num })), merge: fill() },
+  [REVIEW_NEW_KEY]: setting(index),
+  [NOTES_KEY]: { ok: record(str), merge: fill() },
   [SAVED_CARDS_KEY]: {
     ok: list(shape({ id: str, line: str, word: opt(str), reading: opt(str), meaning: opt(str), source: str, time: num, savedAt: str })),
     merge: (a: { id: string }[], b: { id: string }[]) => union(a, b, (c) => c.id),
@@ -104,6 +111,7 @@ const BACKUP_KEYS: Record<string, Rule> = {
   [SUB_STYLE_KEY]: setting(shape({ scale: num, raise: num, box: bool, furigana: opt(oneOf('off', 'hard', 'all')) })),
   [LISTEN_MODE_KEY]: setting(bool),
   [STUDY_MODE_KEY]: setting(bool),
+  [SENTENCE_AUDIO_KEY]: setting(bool),
   [ENABLED_KEY]: setting(bool),
   [PREPARE_AHEAD_KEY]: setting(bool),
   [LIVE_DRAFTS_KEY]: setting(bool),
@@ -144,10 +152,20 @@ function readShot(v: unknown): [number, Blob] {
   return [v.id as number, new Blob([bytes], { type: 'image/jpeg' })];
 }
 
+function readClip(v: unknown): [number, Blob] {
+  if (!isObj(v) || !index(v.id) || v.type !== 'audio/wav' || typeof v.data !== 'string') throw new Error('a clip is not a WAV');
+  if (v.data.length > Math.ceil(MAX_CLIP_BYTES / 3) * 4) throw new Error('a clip is too large');
+  const bytes = base64ToBytes(v.data);
+  if (!isWav(bytes)) throw new Error('a clip is not a WAV');
+  return [v.id as number, new Blob([bytes], { type: 'audio/wav' })];
+}
+
 export interface Backup {
   entries: NotebookEntry[];
   /** By the id the entries' `shot` refers to. */
   shots: Map<number, Blob>;
+  /** By the id the entries' `clip` refers to. */
+  clips: Map<number, Blob>;
   storage: Obj;
 }
 
@@ -157,13 +175,16 @@ export function parseBackup(text: string): Backup {
   if (!isObj(file) || file.app !== APP) throw new Error('not a JimakuKasane backup');
   if (file.version !== VERSION) throw new Error('made by a different version of the extension');
   const { entries, shots, storage } = file;
-  if (!Array.isArray(entries) || !Array.isArray(shots) || !isObj(storage)) throw new Error('parts of the backup are missing');
-  if (entries.length > MAX_ITEMS || shots.length > MAX_ITEMS || Object.keys(storage).length > MAX_ITEMS) throw new Error('too many items');
+  const clipRows = file.clips ?? []; // backups from before sentence audio have none
+  if (!Array.isArray(entries) || !Array.isArray(shots) || !Array.isArray(clipRows) || !isObj(storage)) throw new Error('parts of the backup are missing');
+  if (entries.length > MAX_ITEMS || shots.length > MAX_ITEMS || clipRows.length > MAX_ITEMS || Object.keys(storage).length > MAX_ITEMS) throw new Error('too many items');
   const images = new Map(shots.map(readShot));
+  const sounds = new Map(clipRows.map(readClip));
   const read = entries.map(readEntry);
   if (read.some((e) => e.shot !== undefined && !images.has(e.shot))) throw new Error('a screenshot is missing');
+  if (read.some((e) => e.clip !== undefined && !sounds.has(e.clip))) throw new Error('a clip is missing');
   for (const [k, v] of Object.entries(storage)) if (!ruleFor(k)?.ok(v)) throw new Error(`unexpected setting "${k.slice(0, 40)}"`);
-  return { entries: read, shots: images, storage };
+  return { entries: read, shots: images, clips: sounds, storage };
 }
 
 /** storage.local, passed in so this file also loads outside the extension. */
@@ -190,14 +211,23 @@ export async function makeBackup(storage: Storage): Promise<{ blob: Blob; entrie
   ]);
   const images = new Map(ids.map((id, i) => [id as number, blobs[i]!]));
   const used = new Set<number>();
+  const usedClips = new Set<number>();
   const entries = rows.map((row, n) => {
     const image = row.shot === undefined ? undefined : images.get(row.shot);
     const keep = image?.type === 'image/jpeg' && image.size <= MAX_SHOT_BYTES;
     if (keep) used.add(row.shot!);
-    return readEntry({ ...row, title: row.title && cut(row.title), shot: keep ? row.shot : undefined, url: usable(row.url) }, n);
+    const sound = row.clip === undefined ? undefined : images.get(row.clip);
+    const keepClip = sound?.type === 'audio/wav' && sound.size <= MAX_CLIP_BYTES;
+    if (keepClip) usedClips.add(row.clip!);
+    return readEntry(
+      { ...row, title: row.title && cut(row.title), shot: keep ? row.shot : undefined, clip: keepClip ? row.clip : undefined, url: usable(row.url) },
+      n,
+    );
   });
   const shots = [];
   for (const id of used) shots.push({ id, type: 'image/jpeg', data: await base64(images.get(id)!) });
+  const clips = [];
+  for (const id of usedClips) clips.push({ id, type: 'audio/wav', data: await base64(images.get(id)!) });
   const mine: Obj = {};
   for (const [k, v] of Object.entries(await storage.get(null))) {
     const rule = ruleFor(k);
@@ -207,7 +237,7 @@ export async function makeBackup(storage: Storage): Promise<{ blob: Blob; entrie
     if (!rule.ok(value)) throw new Error(`the stored "${k}" is not in the expected form`);
     mine[k] = value;
   }
-  const blob = new Blob([JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date().toISOString(), entries, shots, storage: mine })], {
+  const blob = new Blob([JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date().toISOString(), entries, shots, clips, storage: mine })], {
     type: 'application/json',
   });
   if (blob.size > MAX_FILE_BYTES || entries.length > MAX_ITEMS) throw new Error('the notebook is too large for one backup file');
@@ -221,7 +251,7 @@ export function checkSize(bytes: number): void {
 const sighting = (e: NotebookEntry) => JSON.stringify([e.episode, e.word, e.kind ?? '', e.time]);
 
 /** Adds the entries you don't have yet, with their screenshots, in one transaction. */
-async function addMissing({ entries, shots }: Backup): Promise<number> {
+async function addMissing({ entries, shots, clips }: Backup): Promise<number> {
   const db = await openNotebook();
   const tx = db.transaction(['entries', 'shots'], 'readwrite');
   const done = new Promise<void>((resolve, reject) => {
@@ -231,9 +261,11 @@ async function addMissing({ entries, shots }: Backup): Promise<number> {
   const mine = (await req(tx.objectStore('entries').getAll())) as NotebookEntry[];
   const added = union(mine, entries, sighting).slice(mine.length);
   const newIds = new Map<number, number>();
-  for (const { shot, ...e } of added) {
+  const newClips = new Map<number, number>();
+  for (const { shot, clip, ...e } of added) {
     if (shot !== undefined && !newIds.has(shot)) newIds.set(shot, (await req(tx.objectStore('shots').add(shots.get(shot)!))) as number);
-    tx.objectStore('entries').add({ ...e, ...(shot !== undefined ? { shot: newIds.get(shot) } : {}) });
+    if (clip !== undefined && !newClips.has(clip)) newClips.set(clip, (await req(tx.objectStore('shots').add(clips.get(clip)!))) as number);
+    tx.objectStore('entries').add({ ...e, ...(shot !== undefined ? { shot: newIds.get(shot) } : {}), ...(clip !== undefined ? { clip: newClips.get(clip) } : {}) });
   }
   await done;
   return added.length;

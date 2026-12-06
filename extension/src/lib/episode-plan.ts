@@ -4,9 +4,9 @@
  * still gives all of its few. Used when the whole subtitle file is known (not live transcription).
  */
 
-import { isMarked, levelLabel, type Dictionary, type WordMatch } from './dict';
+import { isMarked, levelLabel, wordOf, type Dictionary } from './dict';
 import type { Morph } from './tokenizer';
-import { groupWords, nounRun, type WordGroup } from './words';
+import { groupWords, nounRun } from './words';
 
 /** Setting: words logged per episode, most useful first (0 = all). */
 export const PER_EPISODE_KEY = 'notebookPerEpisode';
@@ -30,6 +30,10 @@ export interface Candidate {
 export interface PlanReply {
   candidates: number;
   chosen: number;
+  /** Different words in the episode (names, particles and one-character words left out). */
+  total: number;
+  /** Hard words you haven't marked known or ignored: what is left to learn. */
+  unknown: number;
   words: Pick<Candidate, 'word' | 'reading' | 'meaning' | 'level'>[];
 }
 
@@ -51,25 +55,28 @@ export function addCandidate(into: Map<string, Candidate>, word: string, level: 
   else into.set(word, { word, level, common, count: 1 });
 }
 
-/** The word as logged: names as written; others by their usual spelling (する, not 為る). */
-export function wordOf(g: WordGroup, m: WordMatch): string {
-  const e = m.entries[0];
-  if (g.kind === 'name' || !e) return g.surface;
-  return (e.u ? e.r[0] : e.k[0]) ?? e.r[0] ?? g.surface;
-}
+export { wordOf };
 
 /**
  * Every word of an episode's lines harder than N`logAbove`, with how often it comes up. Leaves out
  * words not in the dictionary as a whole, and words mostly seen inside a run of nouns the
  * dictionary doesn't know (幻想 in 幻想殺し, 目録 in 禁書目録): terms made up for the show.
  */
-export async function episodeCandidates(dict: Dictionary, morph: Morph, lines: readonly string[], logAbove: number): Promise<Candidate[]> {
+/** `seen`, when given, collects every different word of the lines (the denominator of how much you know). */
+export async function episodeCandidates(
+  dict: Dictionary,
+  morph: Morph,
+  lines: readonly string[],
+  logAbove: number,
+  seen?: Set<string>,
+): Promise<Candidate[]> {
   const candidates = new Map<string, Candidate>();
   const jargon = new Map<string, number>();
   const known = new Map<string, boolean>();
   for (const text of lines) {
     const groups = await dict.mergeCompounds(groupWords(morph.tokenize(text)));
     for (const t of await dict.tokensFor(groups)) {
+      if (seen && t.word && t.kind === 'word' && !t.plain) seen.add(t.word);
       if (!isMarked(t, text, logAbove)) continue;
       const i = groups.findIndex((x) => x.start === t.start);
       const g = groups[i]!;

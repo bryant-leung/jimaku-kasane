@@ -34,6 +34,9 @@
       .line { font-size: 15px; }
       .line mark { background: none; color: inherit; border-bottom: 2px solid var(--mark); }
       .meta { font-size: 12px; color: var(--muted); }
+      .note { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+      .note textarea { font: 14px/1.4 system-ui, "Hiragino Sans", sans-serif; padding: 4px 6px; resize: vertical; }
+      td.n { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 240px; }
       .actions { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; }
       .actions button { padding: 3px 10px; }
       table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -50,14 +53,21 @@
       #bulk-count { color: var(--muted); margin: 0 4px; }
       .pick { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); margin-left: auto; }
       article.selected { outline: 2px solid var(--mark); }
+      #review { padding: 16px 20px; max-width: min(90vw, 36em); background: Canvas; color: CanvasText; border-radius: 8px; }
+      #review img { max-width: 100%; max-height: 40vh; }
+      #review .rv-line { font-size: 20px; margin: 8px 0; }
+      #review .rv-line mark { background: var(--mark, #ffd54f); }
+      #review .rv-answer { margin: 8px 0; }
+      #review .rv-buttons { display: flex; gap: 6px; margin-top: 10px; }
     </style>
   </head>
   <body>
     <h1>Notebook</h1>
     <p id="summary">Loading…</p>
     <p id="stats" aria-label="Stats"></p>
+    <p><button type="button" id="start-review">Review</button> <label>New words a day <input type="number" id="review-new" min="0" max="100" value="10" /></label></p>
     <form role="search" onsubmit="return false">
-      <input type="search" id="query" aria-label="Search" placeholder="Search words, readings (かな/カナ), meanings, lines" />
+      <input type="search" id="query" aria-label="Search" placeholder="Search words, readings (かな/カナ), meanings, lines, notes" />
       <select id="level" aria-label="Level">
         <option value="">All levels</option>
         <option value="N1">N1</option>
@@ -99,8 +109,11 @@
       </select>
       <label><input type="checkbox" id="hide-learned" checked /> Hide learned</label>
       <button type="button" id="export-apkg">Export for Anki (.apkg)</button>
+      <label><input type="checkbox" id="export-cloze" /> Also make cloze cards</label>
       <button type="button" id="backup">Back up</button>
       <label>Restore <input type="file" id="restore" accept=".json,application/json" /></label>
+      <button type="button" id="export-known">Export known words</button>
+      <label>Import known words <input type="file" id="import-known" accept=".txt,text/plain" /></label>
       <span id="export-status" role="status"></span>
     </form>
     <div id="bulk" role="toolbar" aria-label="Selected words">
@@ -115,6 +128,9 @@
     <p id="no-match" role="status" hidden>No words match these filters.</p>
     <main id="list"></main>
     <dialog id="viewer" aria-label="Screenshot"><img alt="" /></dialog>
+    <dialog id="review" aria-label="Word practice">
+      <div id="review-body"></div>
+    </dialog>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -17,13 +17,13 @@
   <img alt="WXT" src="https://img.shields.io/badge/built%20with-WXT-67D55E">
   <img alt="Python server" src="https://img.shields.io/badge/server-Python%203.12-3776AB?logo=python&logoColor=white">
   <img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-Whisper%20pipeline-1C3C3C?logo=langchain&logoColor=white">
-  <img alt="Playwright tests" src="https://img.shields.io/badge/Playwright-322%20e2e%20tests-2EAD33?logo=playwright&logoColor=white">
+  <img alt="Playwright tests" src="https://img.shields.io/badge/Playwright-397%20e2e%20tests-2EAD33?logo=playwright&logoColor=white">
   <img alt="Offline dictionary" src="https://img.shields.io/badge/dictionary-JMdict%20offline-d7263d">
 </p>
 
 > 字幕 *jimaku* = subtitles · 重ね *kasane* = layering. An independent personal project; not affiliated with [Jimaku](https://jimaku.cc), which it uses as one of its subtitle sources.
 
-A Chrome extension for Japanese learners who watch anime with burned-in English subtitles. It adds a **Japanese subtitle line** under the English one, keeps it in time with the video, and turns it into a study tool: click any word for its meaning, replay or save lines, pause after each line, or hide the line to practise listening.
+A Chrome extension for Japanese learners who watch anime with burned-in English subtitles. It adds a **Japanese subtitle line** under the English one, keeps it in time with the video, and turns it into a study tool: click any word for its meaning, replay, loop or save lines, pause after each line, or hide the line to practise listening.
 
 Open an episode and it does the rest: finds the show and episode, fetches the Japanese subtitles and syncs them to the audio, with no clicks. When nobody has published Japanese subtitles yet (e.g. on release day), an optional local server transcribes the episode with Whisper.
 
@@ -167,15 +167,15 @@ Settings → *Appearance → Furigana* puts readings above the kanji: **Off** (d
 
 Jumps back to the start of the line being shown and plays. Press it again right away for the line before (like ⏮). Handy for shadowing.
 
-### Save for review / Anki: `S`
+### Loop a line: `L`
+
+Repeats the line being shown (or the last one) until you press `L` again. It follows the subtitle offset, and study mode doesn't pause inside a loop. Seeking well away from the line (more than 2 s), new subtitles, another video or switching the extension off also end it. Not for live Whisper lines.
+
+### Save a line: `S`
 
 `S` saves the line on screen with the show, episode and time. In the dictionary card, **Save** saves the word with its reading, its meaning and the line it's in.
 
-Popup → **Export for Anki** downloads a file for Anki's **File → Import** (tab-separated, with HTML and header lines; needs Anki 2.1.55+):
-- the front is the word (or the whole line);
-- the back has the reading, the meaning, the line with the word in bold, and where it's from.
-
-**Clear** empties the list; it takes two clicks so a stray one can't.
+Both go into the [study notebook](#study-notebook-automatic) (a saved line is an entry whose word is the line), so they are listed, searched, reviewed and exported with the rest. Items saved before this change are moved there on the next start.
 
 ### Study notebook (automatic)
 
@@ -192,15 +192,19 @@ Popup → **Open notebook** shows **one card per word**. A word you've met in se
 - **Sort:** most seen (default: the words that keep coming up), hardest first, newest, reading (あいう), or in episode order.
 - **Group:** by show, episode, level, type (words / grammar / names), part of speech (verbs, adjectives, nouns…), **topic** (music, baseball, food… from JMdict's subject tags; most everyday words have none and sit under *General*), **anime genre** (Music, Sports, Romance… from AniList; a show's words appear under each of its genres), or no groups.
 - **View:** cards, or a compact **list** (one row per word: reading, level, meaning, how many episodes, last seen).
-- **Search** words, readings, meanings and lines; hiragana and katakana match each other. Filter by **words / grammar**, **level** or **show**.
+- **Note:** write your own note on any card. It saves as you type, shows in list view, and belongs to the word (dictionary form), so it comes back if you delete the word and meet it again.
+- **Search** words, readings, meanings, lines and your notes; hiragana and katakana match each other. Filter by **words / grammar**, **level** or **show**.
 - **Learned** hides a word (untick *Hide learned* to see it again) and stops it being logged; **Delete** removes the word with all its sightings (two clicks if there are several).
 - **Select** cards (or rows in the list), or *Select all shown*, then **Mark learned**, **Delete** (asks once, with the totals) or **Export selected** in one go.
+- **Review:** *Review (N due)* on the notebook page quizzes you on the word's line and screenshot, then *Show answer* and *Again* / *Good* / *Easy*. *Good* brings the word back after 1 day, then about 2, 4, 8… days (*Easy*: three times the last wait, at least 4 days); *Again* in 10 minutes. *New words a day* (default 10) caps how many you meet for the first time each day. Learned and ignored words are left out, and each review shows a different sighting of the word. The schedule is stored with your settings (not in the notebook database), so it is in the backup.
+- **Triage:** each card is *Known* (**Learned**), *Learning* (neither button) or **Ignore**d. An ignored word is not logged again, not underlined and is hidden with the learned ones (untick *Hide learned*); **Not ignored** undoes it. The popup's *This episode* line adds how much of the episode's vocabulary you likely know (every hard word you haven't marked counts as unknown) and how many words are worth learning. It is in the backup.
+- **Known words:** *I know this* on the dictionary card marks the word learned, so it loses its underline. *Export known words* and *Import known words* save and load the list as a text file with one dictionary form per line (up to 50,000 words, 2 MB; import only adds). It is the same list as *Learned*, so it is in the backup.
 - A **stats line** shows words per level and how many were new and learned this week.
 - **Jump to scene** opens the episode and starts the video 2 s before the line (also when the player is in an iframe; if the page takes longer than 2 minutes to show its video, it just opens).
 
-**Export for Anki (.apkg)** on the notebook page downloads what's listed (after filters) as an Anki deck, *JimakuKasane notebook*: the front shows the word or grammar pattern and its line, the back the reading, meaning, level, **screenshot** and source. Open the file to import it. One note per word (its newest sighting with a screenshot); exporting again later updates the same notes instead of duplicating them.
+**Export for Anki (.apkg)** on the notebook page downloads what's listed (after filters) as an Anki deck, *JimakuKasane notebook*: the front shows the word or grammar pattern and its line, the back the reading, meaning (with your note under it), level, **screenshot** and source. Lines with a kept sound (see [Privacy](#privacy)) play on the card (`[sound:…]` in the sentence). The notebook cards have a **Play line** button for them. Open the file to import it. One note per word (its newest sighting with a screenshot); exporting again later updates the same notes instead of duplicating them. Tick **Also make cloze cards** to add, for each word, a second card from Anki's Cloze type (its own note type, *JimakuKasane cloze*) with the word blanked in its line; the main note type is unchanged, so earlier imports keep updating.
 
-**Back up** on the notebook page downloads one file (`jimaku-kasane-backup-<date>.json`) with the whole notebook and its screenshots, learned words, saved lines, history, offsets and settings. The Jimaku key is never in it, nor are lookups that can be fetched again. **Restore** reads such a file and merges it: nothing is deleted, sightings you already have aren't added twice, learned words are combined, and your current settings and offsets are kept (only missing ones are filled in). A file that fails any check changes nothing. One backup holds up to 256 MB (roughly 4,500 screenshots).
+**Back up** on the notebook page downloads one file (`jimaku-kasane-backup-<date>.json`) with the whole notebook and its screenshots, learned words, notes, saved lines, history, offsets and settings. The Jimaku key is never in it, nor are lookups that can be fetched again. **Restore** reads such a file and merges it: nothing is deleted, sightings you already have aren't added twice, learned words are combined, and your current notes, settings and offsets are kept (only missing ones are filled in). A file that fails any check changes nothing. One backup holds up to 256 MB (roughly 4,500 screenshots).
 
 ### Study mode
 
@@ -224,6 +228,7 @@ The keys work whether focus is on the page or inside the player's iframe, and ar
 | `Shift` + `[` / `]` | 1 s earlier / later |
 | `\` | Reset offset to 0 |
 | `R` | Replay the current line (twice quickly: the line before) |
+| `L` | Loop the current line (again: stop) |
 | `S` | Save the current line for review |
 | hold `H` | Show the line (listening practice) |
 | `W` | Select a word of the line with the keyboard (focus must be in the video's frame) |
@@ -250,7 +255,7 @@ The popup follows the system's light or dark theme. From top to bottom:
 | **Now watching** | Episode, source (Jimaku / Whisper AI / page / your file), file name and line count, and the **Auto:** line (show, season, episode, file, inherited offset). With nothing to show: the reason and what to do next |
 | **Jimaku file**, **Check Jimaku again**, **Stop preparing (use live)** | In the same card, when they apply: pick another file, look again, or transcribe your tab live |
 | **Show Japanese subtitles** / **Enabled on &lt;site&gt;** | Switch everything off, or untick to switch off only this site (e.g. YouTube). Off means nothing is shown, looked up or listened to. The first box also shows unticked on a tab whose episode has no file on Jimaku yet |
-| **Study** | **Study mode** / **Listening practice** (see [Learning tools](#learning-tools)), **Saved for review** / **Export for Anki** / **Clear** (see [Save for review](#save-for-review--anki-s)), the notebook, and **New words this episode**: the planned words with reading, meaning and level |
+| **Study** | **Study mode** / **Listening practice** (see [Learning tools](#learning-tools)), the notebook (saved lines and words are in it; see [Save a line](#save-a-line-s)), and **New words this episode**: the planned words with reading, meaning and level |
 | **Timing** | Offset buttons and **Auto-sync timing** (see [Timing](#timing-and-auto-sync)), **Compare with Whisper** / **Copy report** (see [Compare mode](#compare-mode-whisper-accuracy)). Hidden until subtitles are loaded |
 | **Load a file manually** | Your own `.srt` / `.ass` |
 | **Shortcuts** | The keys on the video page |
@@ -293,13 +298,13 @@ Whisper vs this file: 42 lines, 980 chars · error rate 18.2% (before name corre
 
 ## Privacy
 
-- Audio is analysed **in memory on your computer** (voice detection, auto-sync) and never stored.
+- Audio is analysed **in memory on your computer** (voice detection, auto-sync) and not stored, with one opt-in exception: **Keep each logged line's sound in the notebook** (popup → Settings → Vocabulary, off by default). When on, the last seconds of the video's sound are held in memory only, and the part that belongs to a line the notebook logs is saved with that line in the extension's IndexedDB on your computer (about 32 KB per second, as a WAV). It goes nowhere else; it is in the Anki export and in a backup file when you make one. Turn it off and nothing new is kept; Delete in the notebook removes a line's clip with its last word.
 - With the Whisper server, audio goes only to `127.0.0.1` (your own Mac), and the server binds to localhost only.
 - The extension makes network requests to only two services:
   - **AniList**, for the show lookup (only page titles that look like an episode, on pages with a video) and, when you group the notebook by genre, the genres of shows already in it (their AniList ids only).
   - **Jimaku**, for subtitles, with your key.
 - The dictionary is offline.
-- Saved lines, history, offsets and settings stay in Chrome's local storage. The study notebook and its screenshots stay in the extension's IndexedDB on your computer. There are no accounts, analytics or LLM keys. A [backup](#study-notebook-automatic) is a file you download yourself, without your Jimaku key; it isn't encrypted and contains your screenshots, watch history and page addresses.
+- Saved lines, history, offsets and settings stay in Chrome's local storage. The study notebook and its screenshots stay in the extension's IndexedDB on your computer. There are no accounts, analytics or LLM keys. A [backup](#study-notebook-automatic) is a file you download yourself, without your Jimaku key; it isn't encrypted and contains your screenshots, line clips (if you kept any), watch history and page addresses.
 - Permissions: *all sites* (the subtitle overlay runs on any video page, and the notebook screenshots the tab you're watching; Chrome shows the same "all sites" warning either way), tab capture and offscreen (auto-sync), unlimited storage (notebook screenshots).
 
 ---
@@ -315,7 +320,7 @@ Whisper vs this file: 42 lines, 980 chars · error rate 18.2% (before name corre
   - a few everyday words are on Waller's N1 list (e.g. 俺) and get underlined;
   - the first line after the extension wakes takes a second or two to split (the parser's dictionary loads).
 - Clicking words works in fullscreen when the player makes its own box fullscreen (most players, including Kwik). If a player makes the bare `<video>` fullscreen, lines still show but can't be clicked; leave fullscreen to look words up.
-- `R`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded, `W` while a line is on screen, and `←`, `→`, `Enter` and `Esc` only while selecting words; a site that uses those keys loses them then.
+- `R`, `L`, `S`, `H`, `[`, `]` and `\` are taken while subtitles are loaded (`L` not with live lines), `W` while a line is on screen, and `←`, `→`, `Enter` and `Esc` only while selecting words; a site that uses those keys loses them then.
 - The extension is about 66 MB: the ONNX runtime for the voice detector, the offline dictionary and the word splitter's dictionary.
 
 ---
