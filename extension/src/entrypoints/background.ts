@@ -17,6 +17,7 @@ import {
   pickNew,
   SHOT_WIDTH,
   type NotebookEntry,
+  isWebUrl,
 } from '@/lib/notebook';
 import { BIAS_LOG_KEY, biasFor, recordCorrection, type BiasLog } from '@/lib/sync-bias';
 import type { Cue } from '@/lib/cue';
@@ -1258,6 +1259,7 @@ async function handle(
       if (senderTab !== undefined && sender.frameId === 0) videoRects.set(senderTab, msg.rect);
       return null;
     case 'open-scene': {
+      if (!isWebUrl(msg.url)) return null;
       const tab = await browser.tabs.create({ url: msg.url });
       if (tab.id !== undefined) await session.set({ [seekKey(tab.id)]: { t: msg.time, at: Date.now() } });
       return null;

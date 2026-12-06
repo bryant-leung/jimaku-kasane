@@ -1,8 +1,9 @@
 // The study notebook: one card per word (every sighting merged), sortable, by show or all together.
 import { browser } from 'wxt/browser';
 import type { ExtRequest } from '@/lib/subs';
-import { allEntries, deleteEntry, filterEntries, getShot, LEARNED_AT_KEY, LEARNED_KEY, showName, type NotebookEntry } from '@/lib/notebook';
+import { allEntries, deleteEntry, filterEntries, getShot, isWebUrl, LEARNED_AT_KEY, LEARNED_KEY, showName, type NotebookEntry } from '@/lib/notebook';
 import { fetchHttp } from '@/lib/autosubs';
+import { checkSize, makeBackup, parseBackup, restoreBackup, type Backup } from '@/lib/backup';
 import { Dictionary } from '@/lib/dict';
 
 const NAME_LEVELS = new Set(['Name', 'Place', 'Organisation', 'Proper noun']);
@@ -182,7 +183,7 @@ function card(c: WordCard): HTMLElement {
     render();
   });
   actions.append(learn, del, picker(c));
-  if (e.url) {
+  if (e.url && isWebUrl(e.url)) {
     // Opens the episode and jumps to just before the line.
     const jump = el('button', '', 'Jump to scene');
     jump.addEventListener('click', () => {
@@ -296,6 +297,14 @@ function table(cards: WordCard[]): HTMLElement {
 viewer.addEventListener('click', () => viewer.close());
 for (const c of [query, kind, level, show, sort, group, view, hideLearned]) c.addEventListener('input', render);
 
+function download(blob: Blob, name: string, ext: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `jimaku-kasane-${name}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 // Export as an Anki deck: one note per word (its newest sighting with a screenshot).
 const exportBtn = $<HTMLButtonElement>('#export-apkg');
 const exportStatus = $<HTMLSpanElement>('#export-status');
@@ -312,11 +321,7 @@ async function exportCards(cards: WordCard[]): Promise<void> {
       const b = await getShot(id);
       return b ? new Uint8Array(await b.arrayBuffer()) : undefined;
     });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-    a.download = `jimaku-kasane-notebook-${new Date().toISOString().slice(0, 10)}.apkg`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    download(new Blob([bytes], { type: 'application/octet-stream' }), 'notebook', 'apkg');
     exportStatus.textContent = `Exported ${chosen.length} card${chosen.length === 1 ? '' : 's'}. Open the file to import it into Anki.`;
   } catch (err) {
     exportStatus.textContent = `Export failed: ${String(err)}`;
@@ -361,6 +366,47 @@ bulkDelete.addEventListener('click', async () => {
   render();
 });
 bulkExport.addEventListener('click', () => void exportCards(selectedCards()));
+
+// --- Backup and restore (lib/backup.ts) ---
+const backupBtn = $<HTMLButtonElement>('#backup');
+const restoreInput = $<HTMLInputElement>('#restore');
+async function busy(message: string, work: () => Promise<string>, failed: string): Promise<void> {
+  backupBtn.disabled = restoreInput.disabled = true;
+  exportStatus.textContent = message;
+  try {
+    exportStatus.textContent = await work();
+  } catch (err) {
+    exportStatus.textContent = `${failed}: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    backupBtn.disabled = restoreInput.disabled = false;
+  }
+}
+backupBtn.addEventListener('click', () =>
+  void busy('Backing up…', async () => {
+    const { blob, entries } = await makeBackup(browser.storage.local);
+    download(blob, 'backup', 'json');
+    return `Backed up ${entries} sighting${entries === 1 ? '' : 's'} and your settings (not the Jimaku key).`;
+  }, 'Backup failed'),
+);
+restoreInput.addEventListener('change', async () => {
+  const file = restoreInput.files?.[0];
+  if (!file) return;
+  let backup: Backup | undefined;
+  await busy('Checking the file…', async () => {
+    checkSize(file.size);
+    backup = parseBackup(await file.text());
+    return 'Restoring…';
+  }, 'Not restored, nothing was changed');
+  restoreInput.value = ''; // the same file can be picked again
+  if (!backup) return;
+  const checked = backup;
+  await busy('Restoring…', async () => {
+    const added = await restoreBackup(checked, browser.storage.local);
+    genresAsked = false;
+    await load();
+    return `Restored ${added.entries} sighting${added.entries === 1 ? '' : 's'} and ${added.settings} setting${added.settings === 1 ? '' : 's'}.`;
+  }, 'Restore failed partway; restoring the same file again is safe');
+});
 
 async function load(): Promise<void> {
   const stored = await browser.storage.local.get([LEARNED_KEY, LEARNED_AT_KEY]);
