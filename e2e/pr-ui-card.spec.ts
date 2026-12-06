@@ -178,6 +178,14 @@ test.describe('word card aids', () => {
     await expect(selected).toHaveCount(0);
     await expect.poll(paused(page)).toBe(false);
 
+    // A mouse click while selecting: the selection ends, and closing that card still resumes.
+    await page.keyboard.press('w');
+    await word(page, '気持ち').click();
+    await expect(card(page)).toContainText('きもち');
+    await expect(selected).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect.poll(paused(page)).toBe(false);
+
     // Typing in a page field: W is just a letter.
     await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<input aria-label="Comment">'));
     const field = page.getByLabel('Comment');

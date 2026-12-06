@@ -232,8 +232,11 @@ export class Overlay {
   private readonly onMedia = (e: Event) => {
     if (e.type === 'seeking') this.held = null;
     if (e.type === 'play') {
-      if (this.card || this.selection) this.closeCard(false); // you pressed play: the card's done
-      this.pausedByCard = this.pausedBySelection = false;
+      // Still paused: a late event from a play we've since paused (W or a word click right after resuming).
+      if (!this.video?.paused) {
+        if (this.card || this.selection) this.closeCard(false); // you pressed play: the card's done
+        this.pausedByCard = this.pausedBySelection = false;
+      }
       this.held = null;
       if (this.revealedByStudy) {
         this.revealedByStudy = false;
