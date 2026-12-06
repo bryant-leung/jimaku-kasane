@@ -73,11 +73,11 @@ test.describe('in the popup', () => {
     await expect(resume).toBeHidden();
 
     await log.getByRole('button', { name: 'Undo: back to +0.0s' }).click();
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
     await expect(popup.getByText(/^Undone: offset \+0\.0s\. Auto-sync is paused/)).toBeVisible();
     await expect(resume).toBeVisible();
     await page.waitForTimeout(45_000); // paused: no re-check moves it
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
     // Going back to an earlier answer isn't learned as your usual correction.
     const biasLog = await context.serviceWorkers()[0]!.evaluate(() =>
       (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome.storage.local

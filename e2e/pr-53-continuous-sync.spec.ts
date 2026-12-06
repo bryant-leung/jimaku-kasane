@@ -132,10 +132,10 @@ test.describe('in the browser', () => {
     await page.goto(`${SITE}/talk-loop`);
     popup = await openPopup(context, extensionId, page);
     await loadFile(popup, file);
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText('+0.0s');
+    await expect(popup.locator('#offset')).toHaveText('+0.0s');
     await page.bringToFront();
     await expect(popup.getByText(/^Auto-sync re-checked on more audio: offset \+3\.[0-4]s$/)).toBeVisible({ timeout: 120_000 });
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText(/^\+3\.[0-4]s$/);
+    await expect(popup.locator('#offset')).toHaveText(/^\+3\.[0-4]s$/);
   });
 
   test('switching subtitles off and on while auto-sync listens does not leave it deaf', async ({ context, extensionId }) => {

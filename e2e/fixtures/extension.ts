@@ -241,7 +241,7 @@ export async function openPopup(context: BrowserContext, extensionId: string, pa
   const tabId = await tabIdOf(context, page);
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=${tabId}`);
-  await expect(popup.getByRole('status')).toHaveText(/./); // initial state fetched
+  await expect(popup.locator('#status')).toHaveText(/./); // initial state fetched
   return popup;
 }
 

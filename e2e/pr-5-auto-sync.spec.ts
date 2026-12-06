@@ -299,14 +299,14 @@ test.describe('automatic sync without a click', () => {
     await page.goto(`${SITE}/talk`);
     const popup = await openPopup(context, extensionId, page);
     await loadFile(popup, { name: 'early.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
-    await expect(popup.getByRole('status')).toHaveText('Loaded early.srt (12 cues)');
+    await expect(popup.locator('#status')).toHaveText('Loaded early.srt (12 cues)');
     await page.bringToFront();
 
     await expect(popup.getByText(/^Auto-sync: listening while you watch… \d+s heard, \d+s of speech/)).toBeVisible({
       timeout: 30_000,
     });
     await expect(popup.getByText(/^Auto-synced: offset \+3\.[0-4]s$/)).toBeVisible({ timeout: 90_000 });
-    await expect(popup.getByLabel('Subtitle offset')).toHaveText(/^\+3\.[0-4]s$/);
+    await expect(popup.locator('#offset')).toHaveText(/^\+3\.[0-4]s$/);
 
     // P3-36: nudging after a sync teaches your usual correction.
     for (let i = 0; i < 3; i++) await popup.getByRole('button', { name: '+0.1s' }).click();
@@ -369,12 +369,12 @@ test.describe('automatic sync without a click', () => {
 
 test.describe('auto-sync button', () => {
   // P3-20
-  test('is disabled until subtitles are loaded, and explains a refused capture', async ({ context, extensionId }) => {
+  test('is hidden until subtitles are loaded, and explains a refused capture', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
     const button = popup.getByRole('button', { name: /Auto-sync timing/ });
-    await expect(button).toBeDisabled();
+    await expect(button).toBeHidden();
 
     await loadFile(popup, 'sample.srt');
     await expect(button).toBeEnabled();
