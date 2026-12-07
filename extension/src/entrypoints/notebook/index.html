@@ -55,10 +55,9 @@
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
       /* Decoration in the empty right margin; only when the window is wide enough not to cover the page. */
-      #art-pointer { display: none; position: fixed; right: 92px; bottom: 0; width: 240px; height: auto; pointer-events: none; user-select: none; }
-      #art-botan { display: none; position: fixed; right: -6px; bottom: -30px; width: 96px; height: auto; pointer-events: none; user-select: none; } /* her flat right and bottom edges are off the page */
-      @media (min-width: 1480px) { #art-pointer, #art-botan { display: block; } }
-      @media (min-width: 1620px) { #art-pointer { right: 110px; width: 300px; } #art-botan { bottom: -36px; width: 116px; } }
+      #art-pointer { display: none; position: fixed; right: 24px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
+      @media (min-width: 1480px) { #art-pointer { display: block; } }
+      @media (min-width: 1620px) { #art-pointer { width: 380px; } }
       #empty .pair { display: flex; align-items: flex-end; margin: 0 0 12px; }
       #empty .pair img { display: block; height: auto; user-select: none; }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
@@ -144,8 +143,7 @@
     <dialog id="review" aria-label="Word practice">
       <div id="review-body"></div>
     </dialog>
-    <img id="art-pointer" src="/art/pointer.webp" alt="" width="300" height="361">
-    <img id="art-botan" src="/art/botan.webp" alt="" width="116" height="235">
+    <img id="art-pointer" src="/art/pointer.webp" alt="" width="380" height="457">
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
