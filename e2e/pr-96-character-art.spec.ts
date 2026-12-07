@@ -45,6 +45,11 @@ test('the popup shows the avatar beside the title, and the empty notebook shows 
   await expect(pointer).toBeVisible();
   await expect(pointer).toHaveAttribute('alt', '');
   expect(await loaded(pointer)).toBe(true);
+  await nb.setViewportSize({ width: 1480, height: 800 }); // the narrowest width they show at, smaller there
+  const tight = [await nb.locator('body').boundingBox(), await pointer.boundingBox()];
+  expect(tight[1]!.x).toBeGreaterThanOrEqual(tight[0]!.x + tight[0]!.width);
+  await expect(nb.locator('#art-botan')).toBeVisible();
+  await nb.setViewportSize({ width: 1700, height: 800 });
   const botan = nb.locator('#art-botan');
   await expect(botan).toBeVisible();
   expect(await loaded(botan)).toBe(true);
