@@ -69,6 +69,8 @@ export const ENTRY_BUCKETS = 512;
 const MAX_WORD = 12;
 /** Most groups joined into one word (気|に|入っ|た). */
 const MAX_MERGE = 4;
+/** Score bonus for a dictionary hit on the text as written, so it outranks a commoner word it could also inflect from. */
+const EXACT = 40;
 
 export type BucketLoader = (kind: 'forms' | 'entries' | 'kanji' | 'fields', bucket: number) => Promise<Record<string, unknown>>;
 
@@ -132,7 +134,9 @@ export class Dictionary {
       if (!found.length) continue;
       for (const e of found) if (!all.some((a) => a.id === e.id)) all.push(e);
       const top = rank(found, d.term)[0]!;
-      if (!best || score(top, d.term) > score(best.entries[0]!, best.term)) best = { term: d.term, entries: [top] };
+      // A word that is itself in the dictionary beats an inflection of a commoner one (ほれる = 惚れる, not 掘る's potential).
+      const asWritten = (t: string) => (t === text ? EXACT : 0);
+      if (!best || score(top, d.term) + asWritten(d.term) > score(best.entries[0]!, best.term) + asWritten(best.term)) best = { term: d.term, entries: [top] };
     }
     if (!best) return null;
     return { term: best.term, entries: [best.entries[0]!, ...rank(all, text).filter((e) => e.id !== best.entries[0]!.id)] };

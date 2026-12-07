@@ -75,6 +75,13 @@ unit.describe('word splitting', () => {
     expect((await look('漠然とした気持ち', 'した')).u).toBe(1); // shown as する, not 為る
   });
 
+  // P2-K4b
+  unit('a kana verb that is itself a word beats the potential of a commoner verb', async () => {
+    const [g] = words('ほれた');
+    const m = await dict.lookupWord(g!);
+    expect(m.entries[0]?.k[0]).toBe('惚れる'); // falls for, not 掘る (dig) in the potential
+  });
+
   // P2-K5
   unit("a piece of an unknown surname isn't underlined", async () => {
     const line = '黄前久美子';
