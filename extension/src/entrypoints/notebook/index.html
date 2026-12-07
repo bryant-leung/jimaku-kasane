@@ -54,6 +54,26 @@
       dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
+      /* Falling sakura: moves only if the system allows motion; otherwise the static petals above stay. */
+      #fall { display: none; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+      @media (prefers-reduced-motion: no-preference) { #fall { display: block; } body::after { display: none; } }
+      #fall i { position: absolute; top: 0; left: var(--x); width: var(--s); height: var(--s); opacity: 0.85; background: url(/art/petal.svg) center / contain no-repeat; animation: fall var(--t) linear var(--d) infinite; }
+      #fall i:nth-child(3n) { background-image: url(/art/sakura.svg); }
+      @keyframes fall { 0% { transform: translate(0, -30px) rotate(0); } 25% { transform: translate(30px, 28vh) rotate(90deg); } 50% { transform: translate(-22px, 56vh) rotate(200deg); } 75% { transform: translate(36px, 84vh) rotate(290deg); } 100% { transform: translate(0, 112vh) rotate(380deg); } }
+      #fall i:nth-child(1) { --x: 4%; --s: 19px; --t: 16s; --d: -4s; }
+      #fall i:nth-child(2) { --x: 11%; --s: 24px; --t: 19s; --d: -8s; }
+      #fall i:nth-child(3) { --x: 19%; --s: 18px; --t: 15s; --d: -12s; }
+      #fall i:nth-child(4) { --x: 27%; --s: 23px; --t: 18s; --d: -16s; }
+      #fall i:nth-child(5) { --x: 34%; --s: 17px; --t: 14s; --d: -3s; }
+      #fall i:nth-child(6) { --x: 42%; --s: 22px; --t: 17s; --d: -7s; }
+      #fall i:nth-child(7) { --x: 49%; --s: 16px; --t: 13s; --d: -11s; }
+      #fall i:nth-child(8) { --x: 57%; --s: 21px; --t: 16s; --d: -15s; }
+      #fall i:nth-child(9) { --x: 64%; --s: 15px; --t: 19s; --d: -2s; }
+      #fall i:nth-child(10) { --x: 71%; --s: 20px; --t: 15s; --d: -6s; }
+      #fall i:nth-child(11) { --x: 78%; --s: 14px; --t: 18s; --d: -10s; }
+      #fall i:nth-child(12) { --x: 85%; --s: 19px; --t: 14s; --d: -14s; }
+      #fall i:nth-child(13) { --x: 92%; --s: 24px; --t: 17s; --d: -1s; }
+      #fall i:nth-child(14) { --x: 97%; --s: 18px; --t: 13s; --d: -5s; }
       /* Decoration in the empty right margin; only when the window is wide enough not to cover the page. */
       #art-pointer { display: none; position: fixed; right: 24px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
       @media (min-width: 1480px) { #art-pointer { display: block; } }
@@ -144,6 +164,7 @@
       <div id="review-body"></div>
     </dialog>
     <img id="art-pointer" src="/art/pointer.webp" alt="" width="380" height="457">
+    <div id="fall" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

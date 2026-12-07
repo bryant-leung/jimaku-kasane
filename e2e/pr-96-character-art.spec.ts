@@ -1,6 +1,6 @@
 /**
  * Character art: Ibuki cut out in the popup's header with petal, cup and sparkle decorations, and in
- * the notebook's empty state. The notebook has a spring backdrop, and a character stands in its empty right margin on wide windows. Everything loads from the extension, is decorative (empty alt) and stays
+ * the notebook's empty state. The notebook has a spring backdrop, and a character stands in its empty right margin on wide windows, and sakura petals fall behind the page unless reduced motion is on. Everything loads from the extension, is decorative (empty alt) and stays
  * clear of the title.
  *
  * Run: npm run test:e2e -- e2e/pr-96-character-art.spec.ts
@@ -49,4 +49,10 @@ test('the popup shows the avatar beside the title, and the empty notebook shows 
   await nb.setViewportSize({ width: 1700, height: 800 });
   expect((await pointer.boundingBox())!.width).toBeGreaterThan(fig!.width); // larger when there is room
   expect(await nb.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).toContain('gradient');
+  const fall = nb.locator('#fall');
+  await expect(fall).toBeVisible(); // motion allowed: sakura fall behind the page
+  expect(await fall.locator('i').count()).toBe(14);
+  expect(await fall.locator('i').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('fall');
+  await nb.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(fall).toBeHidden(); // reduced motion: only the still petals
 });
