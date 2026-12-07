@@ -17,6 +17,7 @@ from app.asr import MlxWhisper, Transcriber
 from app.config import settings
 from app.llm import Corrector, OllamaCorrector
 from app.pipeline import build_graph
+from app.sense import OllamaSenseScorer, SenseRequest, SenseScorer
 
 SAMPLE_RATE = 16_000
 MAX_SECONDS = 30
@@ -39,6 +40,10 @@ class CueOut(BaseModel):
     confidence: float
 
 
+class SenseResponse(BaseModel):
+    words: list[dict[str, float]]
+
+
 class TranscribeResponse(BaseModel):
     cues: list[CueOut]
 
@@ -47,11 +52,15 @@ def create_app(
     transcriber: Transcriber | None = None,
     corrector: Corrector | None = None,
     client: httpx.AsyncClient | None = None,
+    senser: SenseScorer | None = None,
 ) -> FastAPI:
     http = client or httpx.AsyncClient()
     asr = transcriber or MlxWhisper(settings.whisper_model)
     llm = corrector or OllamaCorrector(
         http, settings.ollama_base_url, settings.ollama_model, settings.llm_timeout_s
+    )
+    judge = senser or OllamaSenseScorer(
+        http, settings.ollama_base_url, settings.ollama_model, settings.sense_timeout_s
     )
     contexts: dict[int, ShowContext] = {}
 
@@ -107,6 +116,13 @@ def create_app(
             }
         )
         return TranscribeResponse(cues=[CueOut(**c) for c in out["cues"]])
+
+    @app.post("/sense", response_model=SenseResponse)
+    async def sense(req: SenseRequest) -> SenseResponse:
+        scores = await judge.score(req)
+        if scores is None:
+            raise HTTPException(503, "no judgement")
+        return SenseResponse(words=[{str(k): v for k, v in row.items()} for row in scores])
 
     return app
 

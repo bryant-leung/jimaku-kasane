@@ -40,6 +40,8 @@ export interface NotebookEntry {
   pos?: string[];
   /** JMdict subject fields (music, sports…); older entries don't have them. */
   topics?: string[];
+  /** For an ambiguous word: every entry considered for this line, with how well it fit (best first). */
+  senses?: { id: number; word: string; meaning: string; fit: number }[];
 }
 
 /** A line or word saved with S / "Save word" (or an old `savedCards` item), as a notebook entry. */

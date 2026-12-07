@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b"
     # Correction is a bonus: past this, the line is shown as Whisper heard it.
     llm_timeout_s: float = 4.0
+    # Sense scoring runs in the background while a line is logged, so it may take longer.
+    sense_timeout_s: float = 12.0
 
 
 settings = Settings()

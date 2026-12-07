@@ -28,7 +28,9 @@ import { BIAS_LOG_KEY, biasFor, recordCorrection, type BiasLog } from '@/lib/syn
 import type { Cue } from '@/lib/cue';
 import { compareLines } from '@/lib/compare';
 import { badgeFor } from '@/lib/badge';
-import { Dictionary, isMarked, type WordMatch } from '@/lib/dict';
+import { Dictionary, isMarked, type DictEntry, type Token, type WordMatch } from '@/lib/dict';
+import { FIT_MIN, candidatesOf, judge, wordRequest, type Judged } from '@/lib/senses';
+import { GENRES_KEY } from '@/lib/genres';
 import { SAVED_CARDS_KEY, type SavedCard } from '@/lib/cards';
 import { HISTORY_KEY, addToHistory, historyEntry, type HistoryEntry } from '@/lib/history';
 import { episodeKey, type EpisodeInfo } from '@/lib/episode';
@@ -725,6 +727,57 @@ async function grammarIn(text: string): Promise<GrammarMatch[]> {
   return (await grammar)?.match(text) ?? [];
 }
 
+const SENSE_BACKOFF_MS = 60_000;
+let senseDownUntil = 0;
+
+/**
+ * Asks the local server which dictionary entry of each ambiguous word fits the scene (the line, its
+ * neighbours, the show and its genres). Keyed by the word's start in the line; empty when the server
+ * or its model can't answer, which leaves the dictionary's own pick.
+ */
+async function judgeLine(tabId: number, line: string, groups: WordGroup[], tokens: Token[], logAbove: number): Promise<Map<number, Judged>> {
+  const out = new Map<number, Judged>();
+  if (Date.now() < senseDownUntil) return out;
+  const asks: { g: WordGroup; entries: DictEntry[] }[] = [];
+  for (const g of groups) {
+    if (g.kind !== 'word') continue;
+    const entries = candidatesOf(await dictionary.lookupWord(g));
+    if (entries.length < 2) continue;
+    const marked = tokens.some((t) => t.start === g.start && isMarked(t, line, logAbove));
+    if (marked || entries.some((e) => e.l > 0 && e.l < logAbove)) asks.push({ g, entries });
+  }
+  if (!asks.length) return out;
+  const state = (await session.get(tabKey(tabId)))[tabKey(tabId)] as SubsState | undefined;
+  const cues = state?.cues ?? [];
+  const at = cues.findIndex((c) => c.text === line);
+  const title = ((await session.get(titleKey(tabId)))[titleKey(tabId)] as string | undefined) ?? state?.fileName;
+  const genres = state?.anilistId !== undefined ? (((await browser.storage.local.get(GENRES_KEY))[GENRES_KEY] as Record<number, string[]> | undefined)?.[state.anilistId] ?? []) : [];
+  try {
+    const res = await fetch(`${SERVER_URL}/sense`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...(title ? { title } : {}),
+        genres,
+        before: at < 0 ? [] : cues.slice(Math.max(0, at - 2), at).map((c) => c.text),
+        line,
+        after: at < 0 ? [] : cues.slice(at + 1, at + 3).map((c) => c.text),
+        words: asks.slice(0, 8).map((a) => wordRequest(a.g.surface, a.entries)),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    const { words } = (await res.json()) as { words: Record<string, number>[] };
+    asks.slice(0, 8).forEach((a, i) => {
+      const j = words[i] ? judge(a.entries, words[i]) : null;
+      if (j) out.set(a.g.start, j);
+    });
+  } catch {
+    senseDownUntil = Date.now() + SENSE_BACKOFF_MS; // server or Ollama off: don't wait on every line
+  }
+  return out;
+}
+
 function noteWords(
   tabId: number,
   line: string,
@@ -735,6 +788,7 @@ function noteWords(
   patterns: GrammarMatch[] = [],
   shot: Blob | null = null,
   allow?: (word: string, m: WordMatch) => boolean,
+  judged: ReadonlyMap<number, Judged> = new Map(),
 ) {
   const next = notebookQueue.then(async () => {
     if (await prepOf(tabId)) return; // the minimized helper copy, not what you watch
@@ -743,7 +797,7 @@ function noteWords(
     const found = [];
     for (const g of groups) {
       if (g.kind === 'particle' || g.kind === 'symbol') continue;
-      const m = await dictionary.lookupWord(g);
+      const m = await dictionary.lookupWord(g, judged.get(g.start)?.pin);
       const e = m.entries[0];
       const word = wordOf(g, m);
       if (allow && !allow(word, m)) continue;
@@ -766,6 +820,7 @@ function noteWords(
         level: m.name ? m.name.label : e?.l ? `N${e.l}` : 'unlisted',
         ...(e && !m.name ? { pos: e.p } : {}),
         ...(e?.t && !m.name ? { topics: e.t } : {}),
+        ...(judged.get(g.start) ? { senses: judged.get(g.start)!.senses } : {}),
         line,
         start: g.start,
         length: g.length,
@@ -1281,8 +1336,11 @@ async function handle(
       const logAbove = ((await browser.storage.local.get(LOG_ABOVE_KEY))[LOG_ABOVE_KEY] as number | undefined) ?? DEFAULT_LOG_ABOVE;
       const groups = logAbove ? await wordsIn(msg.text) : null;
       if (!groups) return null;
-      const tokens = await dictionary.tokensFor(groups);
-      const hard = groups.filter((g) => tokens.some((t) => t.start === g.start && isMarked(t, msg.text, logAbove)));
+      const first = await dictionary.tokensFor(groups);
+      // Ambiguous words: the entry that fits the scene decides the level, and a poor fit isn't logged.
+      const judged = await judgeLine(senderTab, msg.text, groups, first, logAbove);
+      const tokens = judged.size ? await dictionary.tokensFor(groups, new Map([...judged].map(([start, j]) => [start, j.pin]))) : first;
+      const hard = groups.filter((g) => tokens.some((t) => t.start === g.start && isMarked(t, msg.text, logAbove)) && (judged.get(g.start)?.fit ?? 1) >= FIT_MIN);
       // Grammar patterns above your level too (N2 patterns when logging harder than N3).
       const grammar = (await grammarIn(msg.text)).filter((m) => m.point.level < logAbove);
       if (hard.length || grammar.length) {
@@ -1290,7 +1348,7 @@ async function handle(
         const state = (await session.get(tabKey(senderTab)))[tabKey(senderTab)] as SubsState | undefined;
         const plan = state && !state.live ? await planFor(state, logAbove).catch(() => null) : null;
         const allow = (word: string, m: WordMatch) => !m.partial && (!plan || plan.chosen.has(word));
-        await noteWords(senderTab, msg.text, msg.time, hard, 'auto', sender.tab?.url, grammar, shot, allow).catch(() => {});
+        await noteWords(senderTab, msg.text, msg.time, hard, 'auto', sender.tab?.url, grammar, shot, allow, judged).catch(() => {});
       }
       return null;
     }
