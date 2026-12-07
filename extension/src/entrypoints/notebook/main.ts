@@ -214,6 +214,11 @@ function card(c: WordCard): HTMLElement {
   const line = el('div', 'line');
   line.append(e.line.slice(0, e.start), el('mark', '', e.line.slice(e.start, e.start + e.length)), e.line.slice(e.start + e.length));
   body.append(line);
+  if (e.senses) {
+    const fit = el('div', 'meta senses', `Fit to the scene: ${e.senses.map((x) => `${x.word} ${x.fit.toFixed(2)}`).join(' · ')}`);
+    fit.title = e.senses.map((x) => `${x.word}: ${x.meaning}`).join('\n');
+    body.append(fit);
+  }
   body.append(el('div', 'meta', `${e.title ?? e.fileName} · ${clock(e.time)} · ${e.source === 'click' ? 'you looked it up' : 'logged'} · ${day(e.at)}`));
   const actions = el('div', 'actions');
   const learn = el('button', '', known ? 'Not learned' : 'Learned');

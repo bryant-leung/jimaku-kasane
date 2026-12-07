@@ -47,6 +47,7 @@ const ENTRY: Record<keyof Omit<NotebookEntry, 'id'>, Check> = {
   word: str, reading: opt(str), meaning: opt(str), level: str, line: str, start: index, length: index, shot: opt(index), clip: opt(index),
   episode: str, title: opt(str), fileName: str, anilistId: opt(num), url: opt(webUrl), time: num, at: num,
   source: oneOf('auto', 'click'), kind: opt(oneOf('grammar')), pos: opt(list(str)), topics: opt(list(str)),
+  senses: opt(list(shape({ id: index, word: str, meaning: str, fit: num }))),
 };
 
 interface Rule {

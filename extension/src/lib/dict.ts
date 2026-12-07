@@ -159,7 +159,7 @@ export class Dictionary {
    * Entries for a word found by the word splitter: as written (deinflected), then its dictionary
    * form, then without a trailing と/に (漠然と → 漠然), then the longest word it starts with.
    */
-  async lookupWord(g: WordGroup): Promise<WordMatch> {
+  async lookupWord(g: WordGroup, pin?: number): Promise<WordMatch> {
     // Inflected verbs and adjectives: the dictionary form first (した is する, not 下).
     const inflects = g.pos === '動詞' || g.pos === '形容詞' || g.pos === '助動詞';
     const trimmed = /[とに]$/.test(g.surface) ? g.surface.slice(0, -1) : '';
@@ -177,6 +177,8 @@ export class Dictionary {
       const fits = (e: DictEntry) => (POS_CODES[g.pos] ?? []).some((c) => e.p.some((p) => p.startsWith(c)));
       hit = { ...hit, entries: [...hit.entries.filter(fits), ...hit.entries.filter((e) => !fits(e))] };
     }
+    // An entry chosen from the line's context goes first.
+    if (hit && pin !== undefined) hit = { ...hit, entries: [...hit.entries.filter((e) => e.id === pin), ...hit.entries.filter((e) => e.id !== pin)] };
     const name = g.kind === 'name' ? { label: g.label ?? 'Name', reading: g.reading } : undefined;
     return {
       length: g.length,
@@ -225,14 +227,15 @@ export class Dictionary {
   }
 
   /** Tokens for the overlay from the word splitter's groups. */
-  async tokensFor(groups: readonly WordGroup[]): Promise<Token[]> {
+  async tokensFor(groups: readonly WordGroup[], pins?: ReadonlyMap<number, number>): Promise<Token[]> {
     const out: Token[] = [];
     for (const g of groups) {
       if (g.kind === 'symbol') continue;
-      const m = await this.lookupWord(g);
+      const pin = pins?.get(g.start);
+      const m = await this.lookupWord(g, pin);
       // Level from the entries that fit the part of speech, when any do.
       const fitting = m.entries.filter((e) => (POS_CODES[g.pos] ?? []).some((c) => e.p.some((p) => p.startsWith(c))));
-      const pool = fitting.length ? fitting : m.entries;
+      const pool = pin !== undefined && m.entries[0]?.id === pin ? [m.entries[0]] : fitting.length ? fitting : m.entries;
       const levels = await this.levels();
       const kanji = [...g.surface].filter((c) => KANJI.test(c) && c !== '々');
       const top = pool[0];
