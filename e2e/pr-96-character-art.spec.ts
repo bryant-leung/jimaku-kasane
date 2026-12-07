@@ -1,6 +1,6 @@
 /**
  * Character art: Ibuki cut out in the popup's header with petal, cup and sparkle decorations, and in
- * the notebook's empty state. A second character stands in the notebook's empty right margin on wide windows. Everything loads from the extension, is decorative (empty alt) and stays
+ * the notebook's empty state. The notebook has a spring backdrop, and two characters stand in its empty right margin on wide windows. Everything loads from the extension, is decorative (empty alt) and stays
  * clear of the title.
  *
  * Run: npm run test:e2e -- e2e/pr-96-character-art.spec.ts
@@ -39,11 +39,17 @@ test('the popup shows the avatar beside the title, and the empty notebook shows 
   await expect(nb.locator('#empty .botan')).toHaveCount(0);
   const pointer = nb.locator('#art-pointer');
   await nb.setViewportSize({ width: 1000, height: 800 });
-  await expect(pointer).toBeHidden(); // too narrow: she would cover the page
-  await nb.setViewportSize({ width: 1600, height: 800 });
+  await expect(pointer).toBeHidden(); // too narrow: they would cover the page
+  await expect(nb.locator('#art-botan')).toBeHidden();
+  await nb.setViewportSize({ width: 1700, height: 800 });
   await expect(pointer).toBeVisible();
   await expect(pointer).toHaveAttribute('alt', '');
   expect(await loaded(pointer)).toBe(true);
-  const [page_, fig] = [await nb.locator('body').boundingBox(), await pointer.boundingBox()];
+  const botan = nb.locator('#art-botan');
+  await expect(botan).toBeVisible();
+  expect(await loaded(botan)).toBe(true);
+  const [page_, fig, peek] = [await nb.locator('body').boundingBox(), await pointer.boundingBox(), await botan.boundingBox()];
   expect(fig!.x).toBeGreaterThanOrEqual(page_!.x + page_!.width); // clear of the page content
+  expect(peek!.x).toBeGreaterThanOrEqual(fig!.x + fig!.width); // and of each other
+  expect(await nb.evaluate(() => getComputedStyle(document.documentElement).backgroundImage)).toContain('gradient');
 });

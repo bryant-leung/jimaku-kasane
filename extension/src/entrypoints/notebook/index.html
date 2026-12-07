@@ -4,8 +4,14 @@
     <meta charset="UTF-8" />
     <title>Notebook · JimakuKasane 字幕重ね</title>
     <style>
-      :root { color-scheme: light dark; --muted: #777; --line: rgba(127, 127, 127, 0.3); --mark: #d98c00; }
-      body { margin: 0; padding: 20px 24px 48px; font: 14px/1.5 system-ui, "Hiragino Sans", sans-serif; max-width: 1100px; }
+      :root { color-scheme: light dark; --muted: #777; --line: rgba(127, 127, 127, 0.3); --mark: #d98c00; --page: linear-gradient(180deg, #ffeef4 0%, #fff8ee 45%, #eef8e6 100%); }
+      @media (prefers-color-scheme: dark) { :root { --page: linear-gradient(180deg, #2b1824 0%, #1d1a1d 45%, #15261f 100%); } }
+      /* Spring backdrop: a blossoming branch along the top and a few falling petals, behind everything and out of the way. */
+      html { background: var(--page) fixed; min-height: 100%; }
+      body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: -1; pointer-events: none; }
+      body::before { top: 0; height: 33px; background: url(/art/branch.svg) left top / 330px 33px repeat-x; transform: scaleY(-1); }
+      body::after { top: 0; bottom: 0; opacity: 0.6; background: url(/art/petal.svg) 61% 22% / 16px no-repeat, url(/art/petal.svg) 74% 41% / 12px no-repeat, url(/art/petal.svg) 88% 17% / 14px no-repeat, url(/art/petal.svg) 52% 63% / 12px no-repeat, url(/art/petal.svg) 93% 58% / 16px no-repeat, url(/art/petal.svg) 68% 84% / 14px no-repeat, url(/art/leaf.svg) 81% 71% / 18px no-repeat; }
+      body { margin: 0; padding: 46px 24px 48px; font: 14px/1.5 system-ui, "Hiragino Sans", sans-serif; max-width: 1100px; }
       h1 { font-size: 20px; margin: 0 0 4px; }
       #summary { color: var(--muted); margin: 0 0 14px; }
       form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
@@ -49,8 +55,9 @@
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
       /* Decoration in the empty right margin; only when the window is wide enough not to cover the page. */
-      #art-pointer { display: none; position: fixed; right: 24px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
-      @media (min-width: 1480px) { #art-pointer { display: block; } }
+      #art-pointer { display: none; position: fixed; right: 110px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
+      #art-botan { display: none; position: fixed; right: -6px; bottom: -36px; width: 116px; height: auto; pointer-events: none; user-select: none; } /* her flat right and bottom edges are off the page */
+      @media (min-width: 1620px) { #art-pointer, #art-botan { display: block; } }
       #empty .pair { display: flex; align-items: flex-end; margin: 0 0 12px; }
       #empty .pair img { display: block; height: auto; user-select: none; }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
@@ -137,6 +144,7 @@
       <div id="review-body"></div>
     </dialog>
     <img id="art-pointer" src="/art/pointer.webp" alt="" width="300" height="361">
+    <img id="art-botan" src="/art/botan.webp" alt="" width="116" height="235">
     <script type="module" src="./main.ts"></script>
   </body>
 </html>
