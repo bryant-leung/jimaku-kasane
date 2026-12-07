@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.asr import Segment
 from app.llm import OllamaCorrector, apply_fixes
 from app.main import create_app
+from app.sense import OllamaSenseScorer, SenseRequest
 
 
 class FakeWhisper:
@@ -173,3 +174,84 @@ def test_drops_whisper_repetition_loops() -> None:
     segs = [Segment(0, 4, loop, -0.3, 0.0), Segment(4, 5, "よろしく", -0.2, 0.0)]
     res = client_for(FakeWhisper(segs), None).post("/transcribe", json={"start": 0, "audio": pcm(5)})
     assert [c["text"] for c in res.json()["cues"]] == ["よろしく"]
+
+
+# --- /sense: which entry of an ambiguous word fits the line ---
+
+SENSE_BODY = {
+    "title": "Blue Box",
+    "genres": ["Romance", "Sports"],
+    "before": ["なんで？"],
+    "line": "自分のことをしてるナツにほれたから",
+    "after": [],
+    "words": [
+        {
+            "surface": "ほれた",
+            "candidates": [
+                {"id": 1, "term": "惚れる", "gloss": "to fall in love"},
+                {"id": 2, "term": "掘る", "gloss": "to dig"},
+            ],
+        }
+    ],
+}
+
+
+class FakeSenser:
+    def __init__(self, scores: list[dict[int, float]] | None) -> None:
+        self.scores = scores
+
+    async def score(self, req: SenseRequest) -> list[dict[int, float]] | None:
+        return self.scores
+
+
+def sense_client(scores: list[dict[int, float]] | None) -> TestClient:
+    return TestClient(create_app(FakeWhisper([]), FakeCorrector(None), anilist(), senser=FakeSenser(scores)))
+
+
+def test_sense_returns_a_score_per_candidate() -> None:
+    with sense_client([{1: 0.93, 2: 0.04}]) as c:
+        res = c.post("/sense", json=SENSE_BODY)
+    assert res.status_code == 200
+    assert res.json() == {"words": [{"1": 0.93, "2": 0.04}]}
+
+
+def test_sense_is_503_when_the_model_gave_nothing() -> None:
+    with sense_client(None) as c:
+        assert c.post("/sense", json=SENSE_BODY).status_code == 503
+
+
+def test_sense_rejects_a_word_with_one_candidate() -> None:
+    one = {"surface": "は", "candidates": [{"id": 1, "term": "は", "gloss": "topic"}]}
+    body = {**SENSE_BODY, "words": [one]}
+    with sense_client([{1: 1.0}]) as c:
+        assert c.post("/sense", json=body).status_code == 422
+
+
+def ollama_senser(content: object) -> OllamaSenseScorer:
+    def handle(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"message": {"content": content}})
+
+    return OllamaSenseScorer(httpx.AsyncClient(transport=httpx.MockTransport(handle)), "http://x", "m", 1.0)
+
+
+@pytest.mark.parametrize(
+    ("content", "want"),
+    [
+        ('{"words": [{"scores": {"1": 0.9, "2": 1.7}}]}', [{1: 0.9, 2: 1.0}]),  # clamped
+        ('{"words": [{"scores": {"1": 0.9}}]}', None),  # a candidate unscored
+        ('{"words": []}', None),  # wrong count
+        ('{"words": [{"scores": {"1": "high", "2": 0}}]}', None),  # not numbers
+        ("not json", None),
+    ],
+)
+def test_ollama_sense_scorer_parses_and_validates(content: str, want: list[dict[int, float]] | None) -> None:
+    got = asyncio.run(ollama_senser(content).score(SenseRequest(**SENSE_BODY)))
+    assert got == want
+
+
+def test_ollama_sense_scorer_is_none_when_ollama_is_down() -> None:
+    def down(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    s = OllamaSenseScorer(httpx.AsyncClient(transport=httpx.MockTransport(down)), "http://x", "m", 1.0)
+    assert asyncio.run(s.score(SenseRequest(**SENSE_BODY))) is None
