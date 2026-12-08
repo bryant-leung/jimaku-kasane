@@ -4,8 +4,14 @@
     <meta charset="UTF-8" />
     <title>Notebook · JimakuKasane 字幕重ね</title>
     <style>
-      :root { color-scheme: light dark; --muted: #777; --line: rgba(127, 127, 127, 0.3); --mark: #d98c00; }
-      body { margin: 0; padding: 20px 24px 48px; font: 14px/1.5 system-ui, "Hiragino Sans", sans-serif; max-width: 1100px; }
+      :root { color-scheme: light dark; --muted: #777; --line: rgba(127, 127, 127, 0.3); --mark: #d98c00; --page: linear-gradient(180deg, #ffeef4 0%, #fff8ee 45%, #eef8e6 100%); }
+      @media (prefers-color-scheme: dark) { :root { --page: linear-gradient(180deg, #2b1824 0%, #1d1a1d 45%, #15261f 100%); } }
+      /* Spring backdrop: a blossoming branch along the top and a few falling petals, behind everything and out of the way. */
+      html { background: var(--page) fixed; min-height: 100%; }
+      body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: -1; pointer-events: none; }
+      body::before { top: 0; height: 33px; background: url(/art/branch.svg) left top / 330px 33px repeat-x; transform: scaleY(-1); }
+      body::after { top: 0; bottom: 0; opacity: 0.6; background: url(/art/petal.svg) 61% 22% / 16px no-repeat, url(/art/petal.svg) 74% 41% / 12px no-repeat, url(/art/petal.svg) 88% 17% / 14px no-repeat, url(/art/petal.svg) 52% 63% / 12px no-repeat, url(/art/petal.svg) 93% 58% / 16px no-repeat, url(/art/petal.svg) 68% 84% / 14px no-repeat, url(/art/leaf.svg) 81% 71% / 18px no-repeat; }
+      body { margin: 0; padding: 46px 24px 48px; font: 14px/1.5 system-ui, "Hiragino Sans", sans-serif; max-width: 1100px; }
       h1 { font-size: 20px; margin: 0 0 4px; }
       #summary { color: var(--muted); margin: 0 0 14px; }
       form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
@@ -48,6 +54,32 @@
       dialog::backdrop { background: rgba(0, 0, 0, 0.8); }
       dialog img { max-width: 95vw; max-height: 90vh; display: block; }
       #empty, #no-match { color: var(--muted); }
+      /* Falling sakura: moves only if the system allows motion; otherwise the static petals above stay. */
+      #fall { display: none; position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+      @media (prefers-reduced-motion: no-preference) { #fall { display: block; } body::after { display: none; } }
+      #fall i { position: absolute; top: 0; left: var(--x); width: var(--s); height: var(--s); opacity: 0.85; background: url(/art/petal.svg) center / contain no-repeat; animation: fall var(--t) linear var(--d) infinite; }
+      #fall i:nth-child(3n) { background-image: url(/art/sakura.svg); }
+      @keyframes fall { 0% { transform: translate(0, -30px) rotate(0); } 25% { transform: translate(30px, 28vh) rotate(90deg); } 50% { transform: translate(-22px, 56vh) rotate(200deg); } 75% { transform: translate(36px, 84vh) rotate(290deg); } 100% { transform: translate(0, 112vh) rotate(380deg); } }
+      #fall i:nth-child(1) { --x: 4%; --s: 19px; --t: 16s; --d: -4s; }
+      #fall i:nth-child(2) { --x: 11%; --s: 24px; --t: 19s; --d: -8s; }
+      #fall i:nth-child(3) { --x: 19%; --s: 18px; --t: 15s; --d: -12s; }
+      #fall i:nth-child(4) { --x: 27%; --s: 23px; --t: 18s; --d: -16s; }
+      #fall i:nth-child(5) { --x: 34%; --s: 17px; --t: 14s; --d: -3s; }
+      #fall i:nth-child(6) { --x: 42%; --s: 22px; --t: 17s; --d: -7s; }
+      #fall i:nth-child(7) { --x: 49%; --s: 16px; --t: 13s; --d: -11s; }
+      #fall i:nth-child(8) { --x: 57%; --s: 21px; --t: 16s; --d: -15s; }
+      #fall i:nth-child(9) { --x: 64%; --s: 15px; --t: 19s; --d: -2s; }
+      #fall i:nth-child(10) { --x: 71%; --s: 20px; --t: 15s; --d: -6s; }
+      #fall i:nth-child(11) { --x: 78%; --s: 14px; --t: 18s; --d: -10s; }
+      #fall i:nth-child(12) { --x: 85%; --s: 19px; --t: 14s; --d: -14s; }
+      #fall i:nth-child(13) { --x: 92%; --s: 24px; --t: 17s; --d: -1s; }
+      #fall i:nth-child(14) { --x: 97%; --s: 18px; --t: 13s; --d: -5s; }
+      /* Decoration in the empty right margin; only when the window is wide enough not to cover the page. */
+      #art-pointer { display: none; position: fixed; right: 24px; bottom: 0; width: 300px; height: auto; pointer-events: none; user-select: none; }
+      @media (min-width: 1480px) { #art-pointer { display: block; } }
+      @media (min-width: 1620px) { #art-pointer { width: 380px; } }
+      #empty .pair { display: flex; align-items: flex-end; margin: 0 0 12px; }
+      #empty .pair img { display: block; height: auto; user-select: none; }
       #stats { color: var(--muted); margin: -8px 0 14px; font-size: 13px; }
       #bulk { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: -6px 0 16px; font-size: 13px; }
       #bulk-count { color: var(--muted); margin: 0 4px; }
@@ -124,13 +156,15 @@
       <button type="button" id="bulk-export" disabled>Export selected</button>
       <button type="button" id="bulk-clear" disabled>Clear selection</button>
     </div>
-    <p id="empty" hidden>Nothing here yet. Words harder than your level are logged while you watch.</p>
+    <p id="empty" hidden><span class="pair" aria-hidden="true"><img class="ibuki" src="/art/ibuki.webp" alt="" width="150" height="249"></span>Nothing here yet. Words harder than your level are logged while you watch.</p>
     <p id="no-match" role="status" hidden>No words match these filters.</p>
     <main id="list"></main>
     <dialog id="viewer" aria-label="Screenshot"><img alt="" /></dialog>
     <dialog id="review" aria-label="Word practice">
       <div id="review-body"></div>
     </dialog>
+    <img id="art-pointer" src="/art/pointer.webp" alt="" width="380" height="457">
+    <div id="fall" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

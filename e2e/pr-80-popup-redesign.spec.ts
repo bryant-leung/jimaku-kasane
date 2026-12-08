@@ -147,7 +147,7 @@ test.describe('popup redesign', () => {
     await expect(popup.locator('#offset')).not.toHaveAttribute('aria-label');
   });
 
-  test('5 sections in order, extras collapsed, settings grouped, about 340px wide', async ({ context, extensionId }) => {
+  test('5 sections in order, extras collapsed, settings grouped, 440px wide', async ({ context, extensionId }) => {
     const page = await context.newPage();
     await page.goto(`${SITE}/watch`);
     const popup = await openPopup(context, extensionId, page);
@@ -155,7 +155,7 @@ test.describe('popup redesign', () => {
       'Now watching', 'Study', 'Timing', 'Load a file manually', 'Shortcuts', 'History', 'Settings',
     ]);
     await expect(popup.locator('details[open]')).toHaveCount(0);
-    expect(await popup.evaluate(() => document.body.getBoundingClientRect().width)).toBe(340);
+    expect(await popup.evaluate(() => document.body.getBoundingClientRect().width)).toBe(440);
     await expect(popup.getByText('Saved for review')).toHaveCount(0); // lives in the notebook now
     await popup.getByText('Shortcuts', { exact: true }).click();
     await expect(popup.locator('#shortcuts').getByRole('row')).toHaveCount(7);
