@@ -8,10 +8,15 @@
       body { margin: 0; padding: 20px 24px 48px; font: 14px/1.5 system-ui, "Hiragino Sans", sans-serif; max-width: 1100px; }
       h1 { font-size: 20px; margin: 0 0 4px; }
       #summary { color: var(--muted); margin: 0 0 14px; }
-      form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
-      form input[type="search"] { flex: 1 1 340px; padding: 6px 8px; }
+      form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+      form input[type="search"] { flex: 1 1 100%; padding: 6px 8px; }
       form select { padding: 5px; }
-      form label { display: flex; gap: 6px; align-items: center; }
+      form label, .tools label { display: flex; gap: 6px; align-items: center; }
+      #start-review, form button, .tools button, #bulk button { font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: light-dark(#f3f3f6, #2a2a30); color: inherit; cursor: pointer; }
+      #start-review:disabled, .tools button:disabled, #bulk button:disabled { opacity: 0.5; cursor: default; }
+      .tools { display: flex; flex-wrap: wrap; gap: 10px 24px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+      .tool-group { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+      .tool-group > b { font-size: 12px; font-weight: 600; color: var(--muted); }
       h2 { font-size: 17px; margin: 26px 0 4px; }
       h3 { font-size: 14px; margin: 14px 0 8px; color: var(--muted); font-weight: 600; }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -108,14 +113,25 @@
         <option value="list">List</option>
       </select>
       <label><input type="checkbox" id="hide-learned" checked /> Hide learned</label>
-      <button type="button" id="export-apkg">Export for Anki (.apkg)</button>
-      <label><input type="checkbox" id="export-cloze" /> Also make cloze cards</label>
-      <button type="button" id="backup">Back up</button>
-      <label>Restore <input type="file" id="restore" accept=".json,application/json" /></label>
-      <button type="button" id="export-known">Export known words</button>
-      <label>Import known words <input type="file" id="import-known" accept=".txt,text/plain" /></label>
-      <span id="export-status" role="status"></span>
     </form>
+    <div class="tools" role="group" aria-label="Export, backup and known words">
+      <div class="tool-group">
+        <b>Anki</b>
+        <button type="button" id="export-apkg">Export for Anki (.apkg)</button>
+        <label><input type="checkbox" id="export-cloze" /> Also make cloze cards</label>
+      </div>
+      <div class="tool-group">
+        <b>Backup</b>
+        <button type="button" id="backup">Back up</button>
+        <label>Restore <input type="file" id="restore" accept=".json,application/json" /></label>
+      </div>
+      <div class="tool-group">
+        <b>Known words</b>
+        <button type="button" id="export-known">Export known words</button>
+        <label>Import known words <input type="file" id="import-known" accept=".txt,text/plain" /></label>
+      </div>
+      <span id="export-status" role="status"></span>
+    </div>
     <div id="bulk" role="toolbar" aria-label="Selected words">
       <button type="button" id="select-all">Select all shown</button>
       <span id="bulk-count">0 selected</span>
