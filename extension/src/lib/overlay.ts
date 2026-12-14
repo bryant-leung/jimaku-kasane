@@ -1,6 +1,6 @@
 import { activeCues, currentCue, REPLAY_LEAD_S, type Cue } from './cue';
 import { DEFAULT_SUB_STYLE, type SubStyle } from './subs';
-import { furigana, isMarked, levelLabel, type Token, type WordMatch } from './dict';
+import { furigana, isMarked, levelLabel, levelTitle, type Token, type WordMatch } from './dict';
 import { japaneseVoice } from './speech';
 
 /** Word lookup, provided by the content script (the dictionary lives in the background). */
@@ -66,6 +66,7 @@ const CSS = `
 .card ol { margin: 0.3em 0 0; padding-left: 1.4em; }
 .card .pos { opacity: 0.6; font-size: 0.85em; }
 .card .also { margin-top: 0.35em; opacity: 0.8; font-size: 0.9em; }
+.card .note { margin-top: 0.35em; opacity: 0.85; font-size: 0.9em; font-style: italic; }
 .card .ex { margin-top: 0.45em; font-size: 0.9em; }
 .card .ex h4 { margin: 0; font-size: 0.8em; font-weight: 600; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.04em; }
 .card .ex .ja { margin-top: 0.15em; }
@@ -623,7 +624,9 @@ export class Overlay {
       const head = el('div', 'head', (kanaFirst ? first.r[0] : first.k[0]) ?? match.term);
       head.append(el('span', 'reading', kanaFirst ? (first.k[0] ? `(${first.k[0]})` : '') : (first.r[0] ?? '')));
       // JLPT level from the published lists; "common" or "rare" for words on none.
-      head.append(el('span', !first.l && !first.c ? 'tag hard' : 'tag', levelLabel(first)));
+      const tag = el('span', levelLabel(first) === 'rare' ? 'tag hard' : 'tag', levelLabel(first));
+      tag.title = levelTitle(first);
+      head.append(tag);
       const senses = el('ol');
       for (const [pos, gloss] of first.s.slice(0, 3)) {
         const li = el('li', '', gloss);
@@ -631,6 +634,7 @@ export class Overlay {
         senses.append(li);
       }
       card.append(head, senses);
+      if (first.n) card.append(el('div', 'note', first.n));
       if (this.words.saveWord) {
         const save = el('button', 'save', 'Save');
         save.setAttribute('aria-label', 'Save word');

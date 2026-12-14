@@ -1,0 +1,35 @@
+{
+ "_about": "Hand-written additions to JMdict (slang and fandom terms it lacks) and ranking tweaks. Merged by build-dict.mjs. entries: k kanji forms, r readings, p JMdict parts of speech, s [pos, gloss][], n usage note, x [ja, en][] examples written for this file, b ranking bonus (higher shows first). adjust: change the bonus of JMdict entries found by form and a gloss pattern.",
+ "entries": [
+  {"k": ["ドM", "どM"], "r": ["ドエム"], "p": ["n", "adj-na"], "s": [["n,adj-na", "extreme masochist; (slang) someone who seems to enjoy being scolded, teased or pushed hard"]], "n": "Often playful, not literal: said of someone who keeps taking on hard things or loves being teased. Counterpart of ドS.", "x": [["あんなに怒られて喜ぶなんて、お前ドMだな。", "You're happy about getting scolded like that? You really are a masochist."]], "b": 60},
+  {"k": ["ドS", "どS"], "r": ["ドエス"], "p": ["n", "adj-na"], "s": [["n,adj-na", "extreme sadist; (slang) someone who loves to tease, tease-bully or dominate others"]], "n": "Usually teasing, not literal. Counterpart of ドM.", "x": [["彼は笑顔で人をいじめるドSだ。", "He's the type who bullies people with a smile on his face — a total sadist."]], "b": 60},
+  {"k": ["BL"], "r": ["ビーエル"], "p": ["n"], "s": [["n", "boys' love; manga, novels and anime about romance between men"]], "x": [["この漫画はBLだけど、ストーリーが面白い。", "This manga is boys' love, but the story is good."]], "b": 40},
+  {"k": ["GL"], "r": ["ジーエル"], "p": ["n"], "s": [["n", "girls' love; works about romance between women (see also 百合)"]], "b": 40},
+  {"k": ["NL"], "r": ["エヌエル"], "p": ["n"], "s": [["n", "straight romance (as opposed to BL / GL), in fandom"]], "b": 40},
+  {"k": ["詰んだ"], "r": ["つんだ"], "p": ["exp"], "s": [["exp", "(slang) it's over; I'm screwed; there is no way out (from shogi/game: checkmated)"]], "n": "Past form of 詰む, used for 'game over'. Also 詰んだ！ / 詰んでる.", "x": [["財布を忘れた。これは詰んだ。", "I forgot my wallet. I'm screwed."]], "b": 60},
+  {"k": ["解釈違い"], "r": ["かいしゃくちがい"], "p": ["n"], "s": [["n", "(fandom slang) a different reading of a character or couple that clashes with your own; 'that's not how they are'"]], "x": [["このカップリングは解釈違いで受け入れられない。", "This pairing clashes with how I read them; I can't accept it."]], "b": 40},
+  {"k": ["尊死"], "r": ["とうとし"], "p": ["n", "vs"], "s": [["n,vs", "(slang) 'dying' from how precious/adorable something is (尊い + 死)"]], "b": 40},
+  {"r": ["てぇてぇ"], "p": ["adj-i"], "s": [["adj-i", "(slang) so precious / heartwarming (a drawled 尊い, used about close characters or couples)"]], "b": 40},
+  {"k": ["エモ"], "r": ["えも"], "p": ["n"], "s": [["n", "(slang) emo; a poignant, nostalgic, 'feels' quality (cf. エモい)"]], "b": 30},
+  {"k": ["激おこ"], "r": ["げきおこ"], "p": ["n", "adj-no"], "s": [["n,adj-no", "(slang, dated) furious; 'super mad' (from 激 + 怒こ)"]], "b": 30},
+  {"k": ["病み"], "r": ["やみ"], "p": ["n"], "s": [["n", "(slang) being mentally unwell or gloomy; 'depressive' mood (see also 病む, 病みかわいい)"]], "b": 10},
+  {"k": ["ぐう聖"], "r": ["ぐうせい"], "p": ["n"], "s": [["n", "(net slang) a saint; someone so good they leave you speechless ('ぐうの音も出ない聖人')"]], "b": 30},
+  {"k": ["DT"], "r": ["ディーティー"], "p": ["n"], "s": [["n", "(slang) virgin (male), from 童貞"]], "b": 20},
+  {"k": ["神作画"], "r": ["かみさくが"], "p": ["n"], "s": [["n", "(anime slang) superb animation; episode or scene with outstanding drawing and movement"]], "x": [["今週の戦闘シーンは神作画だった。", "This week's fight scene had incredible animation."]], "b": 30},
+  {"k": ["限界オタク"], "r": ["げんかいオタク"], "p": ["n"], "s": [["n", "(slang) a fan so overwhelmed by their favorite that they lose composure; 'at my limit' fan"]], "b": 30},
+  {"k": ["負けヒロイン"], "r": ["まけヒロイン"], "p": ["n"], "s": [["n", "(anime slang) the heroine who loses out in the romance; the love interest who doesn't get the protagonist"]], "b": 30},
+  {"k": ["死亡フラグ"], "r": ["しぼうフラグ"], "p": ["n"], "s": [["n", "(slang) death flag; a line or action that signals a character is about to die"]], "x": [["「帰ったら結婚するんだ」なんて、完全に死亡フラグだよ。", "Saying 'I'm getting married when I get back' is a total death flag."]], "b": 40},
+  {"k": ["フラグ回収"], "r": ["フラグかいしゅう"], "p": ["n", "vs"], "s": [["n,vs", "(slang) the flag pays off; what was foreshadowed actually happens"]], "b": 30},
+  {"k": ["邪気眼"], "r": ["じゃきがん"], "p": ["n"], "s": [["n", "(slang) 'evil eye'; a made-up secret power, typical of 中二病 fantasies"]], "b": 30},
+  {"k": ["鬱展開"], "r": ["うつてんかい"], "p": ["n"], "s": [["n", "(slang) a depressing turn in the story"]], "b": 30},
+  {"k": ["日常系"], "r": ["にちじょうけい"], "p": ["n"], "s": [["n", "slice-of-life genre (anime/manga with little plot, about everyday life)"]], "b": 30},
+  {"k": ["噛ませ"], "r": ["かませ"], "p": ["n"], "s": [["n", "(slang) a character whose role is to lose to show how strong someone else is (see 噛ませ犬)"]], "b": 20},
+  {"k": [], "r": ["ワンチャン"], "p": ["n"], "s": [["n", "(slang) a chance; maybe there's still a shot (from ワンチャンス, 'one chance')"]], "n": "ワンチャンある？ = 'Is there still a chance?'", "x": [["今からでもワンチャンあるかもしれない。", "Even now there might still be a chance."]], "b": 60},
+  {"k": ["萌え"], "r": ["もえ"], "p": ["n"], "s": [["n", "moe; affection, excitement or fondness for a cute character or trait (slang, from 萌える)"]], "n": "As a spoken exclamation: 萌え〜！ = 'so cute!'. Also as a suffix: 妹萌え, メガネ萌え.", "x": [["あのしぐさはもう萌えだよね。", "That gesture is just peak moe."]], "b": 60},
+  {"k": [], "r": ["ぼっち"], "p": ["n"], "s": [["n", "(slang) a loner; being all alone, with no friends (from 独りぼっち)"]], "x": [["クラスでずっとぼっちだった。", "I was a loner in class the whole time."]], "b": 60}
+ ],
+ "adjust": [
+  {"form": "ワンチャン", "gloss": "doggie", "b": -60},
+  {"form": "ニート", "gloss": "^neat", "b": -40}
+ ]
+}
