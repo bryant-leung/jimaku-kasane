@@ -992,7 +992,7 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     const target = roundOffset(found + bias);
     // Differences this small are measurement noise (timing drifts ~0.2 s under load): a file
     // that is already right isn't moved.
-    const matches = Math.abs(target - current) < ALREADY_MATCHES_S;
+    const matches = !msg.settled && Math.abs(target - current) < ALREADY_MATCHES_S;
     const offset = matches ? current : target;
     if (!ours()) return; // you nudged it while this was worked out: yours wins
     // synced:<file> keeps the raw speech offset, so later manual changes reveal your preference.
@@ -1005,7 +1005,9 @@ async function finishAutoSync(msg: Extract<AutoSyncMessage, { type: 'auto-sync-r
     const yours = bias ? ` (includes your ${formatOffset(bias)} adjustment)` : '';
     // A change from the show's last episode is worth knowing about: [ and ] undo it.
     const was = before !== undefined && Math.abs(before - offset) >= 0.05 ? `; last episode ${formatOffset(before)}` : '';
-    const message = msg.cutAt !== undefined
+    const message = msg.settled
+      ? `Auto-sync fine-tuned: offset ${formatOffset(offset)}, 3 checks in a row agree within 0.1 s${yours}`
+      : msg.cutAt !== undefined
       ? `Auto-sync: this video is cut differently from about ${clock(msg.cutAt)}; offset ${formatOffset(offset)} from there${yours}`
       : msg.piece
         ? `Offset ${formatOffset(offset)} for this part of the episode${yours}`

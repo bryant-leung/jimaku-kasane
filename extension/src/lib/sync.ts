@@ -294,6 +294,21 @@ export function refineStep(
   return { apply: null, pending: found };
 }
 
+/** Fine-tune: this many consecutive re-checks within FINE_WITHIN_S of each other end the sync. */
+export const FINE_RUNS = 3;
+export const FINE_WITHIN_S = 0.1;
+
+/**
+ * Adds one re-check's raw offset (null: no answer) to the recent run. When the last FINE_RUNS
+ * agree within FINE_WITHIN_S, returns their mean as the settled offset.
+ */
+export function fineStep(runs: number[], found: number | null): { runs: number[]; settled: number | null } {
+  if (found === null) return { runs: [], settled: null };
+  const next = [...runs, found].slice(-FINE_RUNS);
+  const agree = next.length === FINE_RUNS && Math.max(...next) - Math.min(...next) <= FINE_WITHIN_S + 1e-9;
+  return { runs: next, settled: agree ? next.reduce((a, b) => a + b, 0) / FINE_RUNS : null };
+}
+
 /** Window for judging how unbroken the voice is around each moment. */
 const SONG_WINDOW_S = 20;
 /** Share of that window with voice above which it sounds like singing, not dialogue. */
