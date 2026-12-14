@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import type { Cue } from '@/lib/cue';
 import type { AutoSyncMessage, SyncMessage } from '@/lib/subs';
 import {
+  fineStep,
   settledOffset,
   alignPoints,
   BIG_SEEK_S,
@@ -176,10 +177,12 @@ interface AutoSession {
   bigSeek: boolean;
   /** Already told the user the first answer couldn't be confirmed. */
   gaveUp: boolean;
+  /** Raw offsets of the latest consecutive re-checks, for fine-tuning (see `fineStep`). */
+  fine: number[];
 }
 const sessions = new Map<number, AutoSession>();
 
-function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: string): void {
+function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: string, settled?: boolean): void {
   if (sessions.get(tabId) !== s) return; // replaced by a newer session: not this one's to end
   sessions.delete(tabId);
   void browser.runtime.sendMessage({
@@ -188,6 +191,7 @@ function finishAuto(tabId: number, s: AutoSession, result: SyncResult, error?: s
     fileKey: s.fileKey,
     result,
     error,
+    settled,
   } satisfies AutoSyncMessage);
 }
 
@@ -220,6 +224,15 @@ function refine(tabId: number, s: AutoSession): void {
   s.lastCheck = s.heard;
   const recent = recentFor(s.points, s.sinceSeek, s.bigSeek, FRAME_S);
   const check = refineCheck(s, s.points, recent?.recent ?? null, s.cues, s.lastT, recent?.checks);
+  if (check.apply !== null) s.fine = [];
+  else {
+    // Small offsets (0.1–0.3 s) are below the move threshold: keep re-checking until 3 in a row agree.
+    const fine = fineStep(s.fine, check.result?.offset ?? null);
+    s.fine = fine.runs;
+    if (fine.settled !== null && check.result) {
+      return finishAuto(tabId, s, { ...check.result, offset: fine.settled }, undefined, true);
+    }
+  }
   if (check.apply === null || !check.result) return;
   applyAuto(tabId, s, { ...check.result, offset: check.apply }, check.cutAt !== undefined ? { cutAt: check.cutAt } : {});
 }
@@ -254,6 +267,7 @@ async function onAutoAudio(tabId: number, s: AutoSession, frames: { t: number; p
       vad.reset(); // seek or pause
       s.sinceSeek = 0;
       s.cutPending = null;
+      s.fine = [];
       s.bigSeek = Math.abs(f.t - s.lastT) >= BIG_SEEK_S;
       // Re-check where a big seek landed as soon as there's enough audio from there.
       if (s.bigSeek && s.current !== undefined) s.lastCheck = s.heard + SEEK_CHECK_S - REFINE_EVERY_S;
@@ -482,6 +496,7 @@ browser.runtime.onMessage.addListener((msg: AutoSyncMessage) => {
       sinceSeek: 0,
       bigSeek: false,
       gaveUp: false,
+      fine: [],
     });
   }
   if (msg?.type === 'auto-audio') {

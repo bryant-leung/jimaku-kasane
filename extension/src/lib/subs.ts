@@ -248,6 +248,8 @@ export type AutoSyncMessage =
       refined?: boolean;
       cutAt?: number;
       piece?: boolean;
+      /** Three re-checks in a row agreed within 0.1 s: this is the final, fine-tuned offset. */
+      settled?: boolean;
     }
   /** Background → offscreen: more lines for a running sync (prepared lines keep arriving). */
   | { type: 'auto-sync-cues'; tabId: number; fileKey: string; cues: Cue[] }
