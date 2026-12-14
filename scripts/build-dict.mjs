@@ -26,7 +26,7 @@ const MAX_SENSES = 5;
 const MAX_GLOSSES = 4;
 const MAX_EXAMPLES = 2;
 const KANJI_RE = /[\u3400-\u9fff]/;
-const BUILD_VERSION = 9; // bump when the output format changes
+const BUILD_VERSION = 10; // bump when the output format changes
 
 const JMDICT_RELEASE = 'https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest';
 // Without a token GitHub's API allows 60 requests an hour per IP, which shared CI runners use up.
@@ -35,6 +35,10 @@ const githubApiHeaders = () => ({
   'User-Agent': 'jimaku-kasane-build',
   ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
 });
+// Word frequency from 12,277 Japanese drama, anime and film subtitle files (MIT), a second difficulty signal.
+const SUBS_FREQ = 'https://raw.githubusercontent.com/iveskins/japanese-subtitles-word-frequency-list/master/word_freq_report.txt';
+const EXTRA_ID_BASE = 9_000_000; // ids of dict-extra.json entries (JMdict's stay below)
+const MAX_FREQ_RANK = 60000; // rarer than this counts as unranked
 const JLPT = (n) => `https://raw.githubusercontent.com/stephenmk/yomitan-jlpt-vocab/main/original_data/n${n}.csv`;
 
 async function download(url, file) {
@@ -50,6 +54,30 @@ function parseJlpt(csv, level, into) {
     const id = line.split(',')[0]?.trim();
     if (id && /^\d+$/.test(id)) into.set(id, Math.max(into.get(id) ?? 0, level));
   }
+}
+
+/** Subtitle frequency report → word → rank (1 = most frequent). */
+function parseFreq(txt) {
+  const rank = new Map();
+  for (const line of txt.replace(/^\uFEFF/, '').split('\n')) {
+    const [, word, , r] = line.split('\t');
+    if (word && /^\d+$/.test(r ?? '') && Number(r) <= MAX_FREQ_RANK && !rank.has(word)) rank.set(word, Number(r));
+  }
+  return rank;
+}
+
+/** KANJIDIC2 → kanji → school grade (1–6 elementary, 8 other jōyō, 9–10 names/rare). */
+function parseGrades(kd) {
+  const grades = {};
+  for (const c of kd.characters ?? []) if (c.misc?.grade) grades[c.literal] = c.misc.grade;
+  return grades;
+}
+
+/** Examples that contain the word itself, short and complete sentences first. */
+function pickExamples(candidates, forms) {
+  const uniq = [...new Map(candidates.map((e) => [e[0], e])).values()];
+  const score = ([ja]) => (forms.some((f) => ja.includes(f)) ? 0 : 100) + Math.abs(ja.length - 16) + (/[。！？]$/.test(ja) ? 0 : 5);
+  return uniq.sort((a, b) => score(a) - score(b)).slice(0, MAX_EXAMPLES);
 }
 
 async function main() {
@@ -88,6 +116,22 @@ async function main() {
     parseJlpt(readFileSync(file, 'utf8'), n, jlpt);
   }
 
+  const freqFile = path.join(CACHE, 'subs-freq.txt');
+  await download(SUBS_FREQ, freqFile);
+  const freq = parseFreq(readFileSync(freqFile, 'utf8'));
+  const kdAsset = release.assets?.find((a) => /^kanjidic2-en-[\d.]+.*\.json\.tgz$/.test(a.name));
+  let grades = {};
+  if (kdAsset) {
+    const kdTgz = path.join(CACHE, kdAsset.name);
+    await download(kdAsset.browser_download_url, kdTgz);
+    const kdDir = path.join(CACHE, 'kanjidic');
+    rmSync(kdDir, { recursive: true, force: true });
+    mkdirSync(kdDir);
+    execFileSync('tar', ['xzf', kdTgz, '-C', kdDir]);
+    grades = parseGrades(JSON.parse(readFileSync(path.join(kdDir, readdirSync(kdDir).find((f) => f.endsWith('.json'))), 'utf8')));
+    rmSync(kdDir, { recursive: true, force: true });
+  }
+  const extra = JSON.parse(readFileSync(path.join(import.meta.dirname, 'dict-extra.json'), 'utf8'));
   const forms = Array.from({ length: FORM_BUCKETS }, () => ({}));
   const kanjiLevels = {};
   const fieldNames = {};
@@ -105,19 +149,27 @@ async function main() {
     // Usually written in kana (する, not 為る): the first sense says so.
     const uk = (w.sense[0]?.misc ?? []).includes('uk');
     // Example sentences (Tatoeba): [Japanese, English], from the first meanings first.
-    const examples = w.sense
-      .flatMap((sn) => sn.examples ?? [])
-      .map((ex) => [ex.sentences.find((t) => t.lang === 'jpn')?.text, ex.sentences.find((t) => t.lang === 'eng')?.text])
-      .filter(([ja, en]) => ja && en)
-      .slice(0, MAX_EXAMPLES);
+    const examples = pickExamples(
+      w.sense
+        .flatMap((sn) => sn.examples ?? [])
+        .map((ex) => [ex.sentences.find((t) => t.lang === 'jpn')?.text, ex.sentences.find((t) => t.lang === 'eng')?.text])
+        .filter(([ja, en]) => ja && en),
+      [...kanji, ...kana],
+    );
+    // g: hardest school grade among its main spelling's kanji (1–6 elementary … 8 junior high, 9–10 rare).
+    const gs = [...(kanji[0] ?? '')].map((c) => grades[c]).filter(Boolean);
+    // sl: slang or net slang (first meaning).
+    const slang = (w.sense[0]?.misc ?? []).some((m) => m === 'sl' || m === 'net-sl');
     // Subject fields (music, sports, food…) of its meanings, for the notebook's topics.
     const fields = [...new Set(w.sense.flatMap((sn) => sn.field ?? []))].slice(0, 3);
     for (const f of fields) fieldNames[f] = jmdict.tags?.[f] ?? f;
     // k: kanji forms, r: readings, p: parts of speech, s: [pos, glosses][], l: JLPT 1–5 (0 none), c: common,
-    // u: usually kana, x: example sentences [ja, en][], t: subject fields
+    // u: usually kana, x: example sentences [ja, en][], t: subject fields, q: subtitle frequency rank,
+    // g: hardest kanji school grade, sl: slang, b: ranking bonus and n: usage note (dict-extra.json)
     entries[id % ENTRY_BUCKETS][id] = {
       k: kanji, r: kana, p: pos, s: senses, l: jlpt.get(w.id) ?? 0, c: common ? 1 : 0, ...(uk ? { u: 1 } : {}),
-      ...(examples.length ? { x: examples } : {}), ...(fields.length ? { t: fields } : {}),
+      ...(gs.length ? { g: Math.max(...gs) } : {}),
+      ...(slang ? { sl: 1 } : {}), ...(examples.length ? { x: examples } : {}), ...(fields.length ? { t: fields } : {}),
     };
     // Kanji levels: each kanji's easiest JLPT level among the words written with it (main
     // spelling; not words usually written in kana, so 煩い doesn't make 煩 look easy).
@@ -129,6 +181,42 @@ async function main() {
       (bucket[f] ??= []).push(id);
     }
   }
+
+  // q: rank of its usual spelling in anime/drama subtitles (1 = most frequent). The list counts
+  // spellings, not meanings, so a spelling shared by several entries (草: grass / manliness) gives
+  // its rank to the likeliest one only (common first, then JLPT, then lowest id).
+  const spelledOf = (e) => [e.k.length && !e.u ? e.k[0] : e.r[0]]; // main spelling only (壮 and 草 share an entry)
+  const byForm = new Map();
+  for (const b of entries) {
+    for (const [id, e] of Object.entries(b)) {
+      for (const f of spelledOf(e)) (byForm.get(f) ?? byForm.set(f, []).get(f)).push([Number(id), e]);
+    }
+  }
+  for (const [f, list] of byForm) {
+    const r = freq.get(f);
+    if (r === undefined) continue;
+    const [, top] = list.sort((a, b) => b[1].c - a[1].c || b[1].l - a[1].l || a[0] - b[0])[0];
+    top.q = Math.min(top.q ?? Infinity, r);
+  }
+  // Hand-written additions and ranking tweaks (scripts/dict-extra.json).
+  const bucketOf = (f) => forms[f.codePointAt(0) % FORM_BUCKETS];
+  for (const a of extra.adjust ?? []) {
+    for (const id of bucketOf(a.form)[a.form] ?? []) {
+      const e = entries[id % ENTRY_BUCKETS][id];
+      if (new RegExp(a.gloss, 'i').test(e.s.map(([, g]) => g).join(' | '))) e.b = a.b;
+    }
+  }
+  extra.entries.forEach((x, i) => {
+    const id = EXTRA_ID_BASE + i;
+    const ranks = (x.k?.length ? x.k : x.r).map((f) => freq.get(f)).filter((r) => r !== undefined);
+    const text = x.s.map(([, g]) => g).join(' ');
+    entries[id % ENTRY_BUCKETS][id] = {
+      k: x.k ?? [], r: x.r, p: [...new Set(x.s.flatMap(([p]) => p.split(',')))], s: x.s, l: 0, c: 1, b: x.b ?? 0, // c: they are common in the shows
+      ...(ranks.length ? { q: Math.min(...ranks) } : {}), ...(/slang/i.test(text) ? { sl: 1 } : {}),
+      ...(x.x ? { x: x.x } : {}), ...(x.n ? { n: x.n } : {}),
+    };
+    for (const f of new Set([...(x.k ?? []), ...x.r])) (bucketOf(f)[f] ??= []).push(id);
+  });
 
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(path.join(OUT, 'forms'), { recursive: true });
@@ -146,9 +234,13 @@ async function main() {
       ...meta,
       words: jmdict.words.length,
       jlptWords: jlpt.size,
+      freqWords: freq.size,
+      extraEntries: extra.entries.length,
       credits: [
         'JMdict, © Electronic Dictionary Research and Development Group, CC BY-SA 4.0 (edrdg.org), via jmdict-simplified',
         'Example sentences: Tatoeba (tatoeba.org), Tanaka Corpus, CC BY 2.0 FR, via jmdict-simplified',
+        'Word frequency: Japanese drama, anime and film subtitles (iveskins/japanese-subtitles-word-frequency-list, MIT)',
+        'Kanji school grades: KANJIDIC2 (EDRDG, CC BY-SA 4.0), via jmdict-simplified',
         'JLPT levels: Jonathan Waller (tanos.co.uk), via stephenmk/yomitan-jlpt-vocab, CC BY-SA 4.0',
       ],
     }),
