@@ -21,6 +21,16 @@ export interface DictEntry {
   x?: [string, string][];
   /** Subject fields of its meanings (JMdict codes: music, sports, food…). */
   t?: string[];
+  /** Rank of its usual spelling in anime/drama subtitles (1 = most frequent); absent when unranked. */
+  q?: number;
+  /** Hardest school grade among its kanji: 1–6 elementary, 8 other jōyō, 9–10 names and rare. */
+  g?: number;
+  /** 1 = slang. */
+  sl?: 1;
+  /** Ranking bonus from scripts/dict-extra.json (negative: shown later). */
+  b?: number;
+  /** Usage note from scripts/dict-extra.json. */
+  n?: string;
 }
 
 export interface WordMatch {
@@ -298,7 +308,7 @@ const PARTICLES = ['は', 'が', 'を', 'の', 'に', 'へ', 'と', 'も', 'で'
 function score(e: DictEntry, term: string): number {
   const spelled = e.k.includes(term) || e.r.includes(term) ? 2 : 0;
   const usual = e.k[0] === term || (e.k.length === 0 && e.r[0] === term) ? 1 : 0; // its main spelling
-  return (e.c ? 20 : 0) + e.l * 3 + spelled + usual;
+  return (e.c ? 20 : 0) + e.l * 3 + spelled + usual + (e.b ?? 0);
 }
 function rank(entries: DictEntry[], term: string): DictEntry[] {
   return [...entries].sort((a, b) => score(b, term) - score(a, term));
@@ -348,8 +358,17 @@ export function furigana(surface: string, reading: string): [string, string][] {
   return runs.map((r) => [r, KANJI.test(r) ? m[group++]! : '']);
 }
 
-/** "N1", "N3"… or a description for words on no list. */
+/** "N1", "N3"… or common/rare for words on no list (the notebook filters on these). */
 export function levelLabel(entry: DictEntry): string {
   if (entry.l) return `N${entry.l}`;
   return entry.c ? 'common' : 'rare';
+}
+
+const GRADES: Record<number, string> = { 8: 'junior-high', 9: 'name kanji', 10: 'rare kanji' };
+/** Every difficulty signal we have, for the level tag's tooltip: JLPT, subtitle frequency, kanji school grade. */
+export function levelTitle(entry: DictEntry): string {
+  const parts = [entry.l ? `JLPT N${entry.l}` : 'Not on the JLPT lists'];
+  if (entry.q !== undefined) parts.push(`#${entry.q.toLocaleString('en')} most frequent in anime/drama subtitles`);
+  if (entry.g !== undefined) parts.push(`hardest kanji: ${entry.g <= 6 ? `elementary grade ${entry.g}` : GRADES[entry.g] ?? 'beyond school'}`);
+  return parts.join(' · ');
 }
