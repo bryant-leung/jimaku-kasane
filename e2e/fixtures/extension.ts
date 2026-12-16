@@ -14,6 +14,11 @@ const VIDEO = `<video width="640" height="360"></video>`;
 
 const SITE_PAGES: Record<string, string> = {
   '/watch': `<h1>Episode 1</h1>${VIDEO}<input aria-label="Comment">`,
+  // Like a player with its own control bar over the bottom of the video; #bar fades out when hidden.
+  '/controls': `<h1>Controls</h1><div style="position: relative; width: 640px; height: 360px">
+    <video width="640" height="360"></video>
+    <div id="bar" style="position: absolute; left: 0; right: 0; bottom: 0; height: 44px; background: #222; opacity: 1; transition: none">
+      <button style="position: absolute; left: 8px; top: 8px">Seek</button></div></div>`,
   '/embed': `<h1>Episode 2</h1><iframe src="${PLAYER}/player" width="660" height="380"></iframe>`,
   '/nested': `<h1>Nested</h1><iframe src="${PLAYER}/nested" width="700" height="420"></iframe>`,
   '/novideo': `<h1>Just text</h1>`,
