@@ -29,7 +29,7 @@ const LOOP_SLACK_S = 2;
 const CSS = `
 /* Small, in the strip under the burned-in English subs (which sit just above the bottom edge). */
 .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;
-  align-items: center; padding: 0 4% calc(1.2% + var(--jpsub-raise, 0%)); box-sizing: border-box; }
+  align-items: center; padding: 0 4% calc(1.2% + var(--jpsub-raise, 0%) + var(--jpsub-clear, 0px)); box-sizing: border-box; }
 .subs { text-align: center; white-space: pre-line; color: #fff;
   font: 600 var(--jpsub-size, 16px)/1.25 "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
   text-shadow: 0 0 4px #000, 0 0 3px #000, 0 0 2px #000; }
@@ -123,6 +123,7 @@ export class Overlay {
   /** Video time at the previous render, to notice a line ending during playback. */
   private prevTime: number | null = null;
   private readonly resize = new ResizeObserver(() => this.position());
+  private controlsTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
     const reposition = () => this.position();
@@ -164,6 +165,7 @@ export class Overlay {
     this.detachVideo();
     this.video = video;
     if (!video) {
+      clearInterval(this.controlsTimer);
       this.host?.remove();
       this.host = this.subsEl = this.badgeEl = this.wrapEl = this.card = null;
       this.selection = null;
@@ -176,6 +178,9 @@ export class Overlay {
     this.position();
     this.render();
     if (!video.paused) this.loop();
+    // Player controls fade in and out on their own schedule: re-check now and then.
+    clearInterval(this.controlsTimer);
+    this.controlsTimer = setInterval(() => this.position(), 400);
   }
 
   /** `maxLines`: show only the newest N active lines (live transcription). */
@@ -405,7 +410,32 @@ export class Overlay {
     this.host.style.setProperty('--jpsub-size', `${size}px`);
     // Padding % is of the width; convert the raise (% of height) to px.
     this.host.style.setProperty('--jpsub-raise', `${Math.round((r.height * this.style.raise) / 100)}px`);
+    this.host.style.setProperty('--jpsub-clear', `${this.controlsHeight(r)}px`);
     this.subsEl?.classList.toggle('box', this.style.box);
+  }
+
+  /**
+   * Height of the player's own control bar when it's showing over the bottom of the video, so the
+   * line sits above it instead of covering the seek bar. Finds the tallest wide, visible element
+   * over the video's bottom edge that isn't the video or one of its ancestors (the host ignores clicks).
+   */
+  private controlsHeight(r: DOMRect): number {
+    const video = this.video!;
+    const x = r.left + r.width / 2;
+    const y = Math.min(r.bottom, innerHeight) - 4;
+    let top = Infinity;
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (el === video || el.contains(video) || el === this.host) continue;
+      const b = el.getBoundingClientRect();
+      if (b.width < r.width * 0.5 || b.top < r.top + r.height * 0.5) continue;
+      let shown = true;
+      for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+        const cs = getComputedStyle(n);
+        if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.1 || cs.display === 'none') shown = false;
+      }
+      if (shown) top = Math.min(top, b.top);
+    }
+    return top === Infinity ? 0 : Math.max(0, Math.round(r.bottom - top + 4));
   }
 
   /** Study mode: a line just ended during normal playback (not a seek) → pause. */

@@ -27,6 +27,7 @@ Versions follow [semantic versioning](https://semver.org): **patch** (1.0.1) for
 - `L` loops the line being shown (or the last one) with the current offset; press it again or seek away to stop. Works with the player in an iframe; not for live Whisper lines (#72).
 
 ### Fixed
+- The Japanese line sits above the player's own control bar while it shows, so it no longer covers the seek bar or catches clicks meant for it.
 - The notebook level filter has N4, N5 and Unlisted (those words no longer show up under Names), and filters that match nothing say so instead of leaving a blank page.
 - Hotkeys such as `R` and `S` are no longer taken while typing in a field inside a web component.
 - The popup no longer shows a site switch with an empty name on pages such as chrome://.
